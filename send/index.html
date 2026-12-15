@@ -51,7 +51,8 @@ it only for an older piece.<br>जो अलग है वही बदलें
     var row = el("div", "lrow");
     row.appendChild(EF.qtyBox(ln.q, it.h, function (v) { ln.q = v; warned = false; mark(k, id); save(); refresh(); }));
     if (it.g !== "packaging") {
-      var d = el("input"); d.type = "date"; d.min = EF.addDays(D.day, -7); d.value = ln.u || "";
+      var d = el("input"); d.type = "date"; d.min = EF.addDays(D.day, -7); d.max = EF.addDays(D.day, 400);
+      d.value = ln.u || "";
       d.onchange = function () { ln.u = d.value || null; mark(k, id); save(); refresh(); };
       var lab = el("label", "lsub", "use by "); lab.appendChild(d);
       row.appendChild(lab);
@@ -109,20 +110,30 @@ it only for an older piece.<br>जो अलग है वही बदलें
     var tabs = document.getElementById("tabs").children;
     K.forEach(function (kk, i) { if (tabs[i]) tabs[i].textContent = kk[1] + " · " + count(kk[0]); });
   }
+  var againOk = false;
+  function badDay(u) { return !u || u < EF.addDays(D.day, -7) || u > EF.addDays(D.day, 400); }
   function send() {
-    var out = { f: "send", v: 1, k: {} }, need = [], amb = [];
+    var bad = EF.badNumbers();
+    if (bad.length) { EF.notice(EF.BAD_NUMBER); bad[0].scrollIntoView({ block: "center" }); return; }
+    var out = { f: "send", v: 1, k: {} }, need = [], amb = [], again = [];
     K.forEach(function (kk) {
       var k = kk[0]; if (!on[k] || !count(k)) return;
       var l = {};
       Object.keys(lines[k]).forEach(function (id) {
         var ln = lines[k][id]; if (!(ln.q > 0)) return;
-        if (needDay(k, id)) need.push(kk[1] + ": " + items[id].n);
+        if (needDay(k, id) || (items[id].g !== "packaging" && badDay(ln.u))) need.push(kk[1] + ": " + items[id].n);
         if (amber(k, id)) amb.push(kk[1] + ": " + items[id].n);
         l[id] = [ln.q, items[id].g === "packaging" ? null : ln.u];
       });
       out.k[k] = { l: l };
+      if ((D.sent_today || {})[k]) again.push(kk[1] + " (" + D.sent_today[k].join(", ") + ")");
     });
     if (need.length) { EF.notice("Pick the use-by day for: " + need.join(", ") + " / इनका use-by दिन चुनें।"); return; }
+    if (again.length && !againOk) {
+      againOk = true;
+      EF.notice("Already sent today: " + again.join(", ") + ". Press Send again only if this is a second delivery. / आज पहले ही भेजा है। दूसरी delivery हो तभी Send फिर दबाएँ।");
+      return;
+    }
     if (amb.length && !warned) {
       warned = true;
       EF.notice("Please check these numbers, then press Send again: " + amb.join(", ") + " / ये number देखें, फिर Send दबाएँ।");

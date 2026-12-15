@@ -76,6 +76,7 @@
   function qtyBox(value, half, onChange) {
     var wrap = el("div", "qty"), minus = el("button", "", "−"), plus = el("button", "", "+");
     var box = el("input"); box.type = "number"; box.inputMode = half ? "decimal" : "numeric";
+    box.className = "qnum"; box.dataset.half = half ? "1" : "";
     box.min = "0"; box.step = half ? "0.5" : "1"; box.value = value == null ? "" : String(value);
     minus.type = plus.type = "button";
     function read() {
@@ -83,7 +84,7 @@
       var v = parseFloat(t);
       return isNaN(v) ? 0 : v;
     }
-    function set(v) { v = Math.max(0, Math.round(v / (half ? 0.5 : 1)) * (half ? 0.5 : 1)); box.value = String(v); onChange(v); }
+    function set(v) { v = Math.min(MAX_Q, Math.max(0, Math.round(v / (half ? 0.5 : 1)) * (half ? 0.5 : 1))); box.value = String(v); onChange(v); }
     minus.onclick = function () { set(read() - (half ? 0.5 : 1)); };
     plus.onclick = function () { set(read() + (half ? 0.5 : 1)); };
     box.oninput = function () { onChange(read()); };
@@ -91,6 +92,21 @@
     wrap.appendChild(minus); wrap.appendChild(box); wrap.appendChild(plus);
     return wrap;
   }
+  var MAX_Q = 999;
+  // Before sending: every number box must hold a whole number (tubs: halves too), 0-999. Returns the bad boxes and
+  // marks them, so nothing is ever dropped quietly on the way.
+  function badNumbers() {
+    var bad = [];
+    document.querySelectorAll("input.qnum").forEach(function (b) {
+      var t = String(b.value || "").replace(/[०-९]/g, function (d) { return String("०१२३४५६७८९".indexOf(d)); }).trim();
+      var v = t === "" ? 0 : Number(t), step = b.dataset.half ? 0.5 : 1;
+      var ok = !isNaN(v) && v >= 0 && v <= MAX_Q && Math.abs(v / step - Math.round(v / step)) < 1e-9;
+      b.style.borderColor = ok ? "" : "#c0392b";
+      if (!ok) bad.push(b);
+    });
+    return bad;
+  }
+  var BAD_NUMBER = "Check the red number: whole numbers only (tubs can be .5), up to 999. / लाल वाला number देखें: पूरे number (tub में .5 चलेगा), 999 तक।";
   function addDays(iso, n) {
     var d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10);
   }
@@ -101,5 +117,6 @@
     return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()] + " " + d.getUTCDate();
   }
   window.EF = { tg: tg, IN_TG: IN_TG, START: START, el: el, notice: notice, load: load, send: send,
-                mainButton: mainButton, qtyBox: qtyBox, addDays: addDays, dayLabel: dayLabel };
+                mainButton: mainButton, qtyBox: qtyBox, addDays: addDays, dayLabel: dayLabel,
+                badNumbers: badNumbers, BAD_NUMBER: BAD_NUMBER };
 })();

@@ -72,6 +72,8 @@
   }
   function refresh() { EF.mainButton("Save what came / सेव करें", true, save); }
   function save() {
+    var bad = EF.badNumbers();
+    if (bad.length) { EF.notice(EF.BAD_NUMBER); bad[0].scrollIntoView({ block: "center" }); return; }
     var l = {}, x = {}, amb = [];
     D.lines.forEach(function (ln) {
       l[ln.id] = [got[ln.id] || 0, dmg[ln.id] || 0];
@@ -89,6 +91,7 @@
   EF.load().then(function (res) {
     D = res.data;
     if (!D) throw "This delivery is already received, or closed. / यह सामान पहले ही ले लिया गया है।";
+    D.items = res.items || [];
     D.items.forEach(function (it) { names[it.id] = it.n; half[it.id] = !!it.h; });
     D.lines.forEach(function (ln) { got[ln.id] = ln.q; dmg[ln.id] = 0; names[ln.id] = ln.n; });
     if (/T$/.test(D.sid)) document.getElementById("test").style.display = "block";
