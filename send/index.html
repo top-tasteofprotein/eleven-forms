@@ -148,7 +148,7 @@ it only for an older piece.<br>जो अलग है वही बदलें
     if (!D) throw "This form is closed now. / यह form अभी बंद है।";
     D.items.forEach(function (it) { items[it.id] = it; });
     if (D.test) document.getElementById("test").style.display = "block";
-    DRAFT = "eleven-send-draft-" + D.day + (D.test ? "-test" : "");
+    DRAFT = "eleven-send-draft-" + D.day + (D.draft ? "-typed" + D.draft : "") + (D.test ? "-test" : "");
     var saved = null; try { saved = JSON.parse(localStorage.getItem(DRAFT) || "null"); } catch (e) {}
     K.forEach(function (kk) {
       var k = kk[0];
@@ -161,7 +161,10 @@ it only for an older piece.<br>जो अलग है वही बदलें
       });
     });
     if (saved && saved.on) on = { HSR: saved.on.HSR !== false, BEL: saved.on.BEL !== false };
-    document.getElementById("sub").textContent = "Day " + EF.dayLabel(D.day, "") + (Object.keys(D.last.HSR || {}).length || Object.keys(D.last.BEL || {}).length ? " · filled from the last send" : " · add the items you send");
+    else if (D.on) on = { HSR: !!D.on.HSR, BEL: !!D.on.BEL };            // a typed list: the kitchens it named
+    document.getElementById("sub").textContent = "Day " + EF.dayLabel(D.day, "") + (D.draft ?
+      " · filled from your typed list" + (!on.HSR && !on.BEL ? ". Tick the kitchen it goes to." : "") :
+      Object.keys(D.last.HSR || {}).length || Object.keys(D.last.BEL || {}).length ? " · filled from the last send" : " · add the items you send");
     draw();
   }).catch(function (e) {
     document.getElementById("sub").textContent = "";
