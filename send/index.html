@@ -47,7 +47,7 @@ it only for an older piece.<br>जो अलग है वही बदलें
 
   function lineCard(k, id) {
     var it = items[id], ln = lines[k][id], c = el("div", "line"); c.id = "l-" + k + "-" + id;
-    c.appendChild(el("div", "lname", it.n + (it.h ? " (tub)" : "")));
+    c.appendChild(el("div", "lname", it.n + (it.h && !/tub/i.test(it.n) ? " (tub)" : "")));
     var row = el("div", "lrow");
     row.appendChild(EF.qtyBox(ln.q, it.h, function (v) { ln.q = v; warned = false; mark(k, id); save(); refresh(); }));
     if (it.g !== "packaging") {
