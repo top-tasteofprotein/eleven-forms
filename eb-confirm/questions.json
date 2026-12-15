@@ -1,0 +1,162 @@
+{
+ "version": "2026-12-15a+ours-2026-12-15a",
+ "questions": [
+  {
+   "id": "berliner-fill-grams",
+   "group": "Berliner",
+   "ask": "Filling in one Berliner: 50 g. Two-flavour Berliners (Blueberry Vanilla, Vanilla Strawberry): 25 g + 25 g. Right?",
+   "ask_hi": "एक Berliner में filling: 50 g। दो flavour वाले Berliner (Blueberry Vanilla, Vanilla Strawberry): 25 g + 25 g। सही है?",
+   "kind": "yes_no",
+   "guess": "Yes (your SOP says 40-50 g)"
+  },
+  {
+   "id": "send-classic-mini-cheesecake",
+   "group": "What you send us",
+   "ask": "Do you send Classic Mini Cheesecake to HSR and Bellandur?",
+   "ask_hi": "क्या आप HSR और Bellandur को Classic Mini Cheesecake भेजते हैं?",
+   "kind": "yes_no",
+   "guess": "Yes"
+  },
+  {
+   "id": "never-sent-dishes",
+   "group": "What you send us",
+   "ask": "We think you NEVER send these to HSR and Bellandur, so we will switch them off on our menu. Tick any you DO send.",
+   "ask_hi": "हमें लगता है ये आप HSR और Bellandur को कभी नहीं भेजते, इसलिए हम इन्हें अपने menu पर बंद कर देंगे। जो आप भेजते हैं, उस पर tick करें।",
+   "kind": "multi",
+   "options": [
+    "Blueberry Mini Cheesecake",
+    "Brownie Bites Box Of 6",
+    "Chocolate Chip Cookie With Milk Chocolate Puddle",
+    "Chocolate Cupcake",
+    "Double Chocolate Cookie With Dark Chocolate Puddle",
+    "Korean Cream Cheese Bun",
+    "Kunafa Bites Box Of 6",
+    "Mini Biscoff Cheesecake",
+    "Plum Tea Cake",
+    "Strawberry Mini Cheesecake",
+    "Vanilla Cupcake"
+   ],
+   "guess": "None of them"
+  },
+  {
+   "id": "old-extras-sent",
+   "group": "What you send us",
+   "ask": "These are extra-dessert choices on our menu. Tick any you still send us.",
+   "ask_hi": "ये हमारे menu पर extra dessert के choice हैं। जो आप अभी भी भेजते हैं, उस पर tick करें।",
+   "kind": "multi",
+   "options": [
+    "Bento Tiramisu",
+    "Crunchy Chocolate Berliner",
+    "Classic Tres Leches",
+    "Korean Garlic Bun",
+    "Korean Cheese Garlic Bun",
+    "Blueberry Mini Cheesecake",
+    "Strawberry Mini Cheesecake"
+   ],
+   "guess": "None of them"
+  },
+  {
+   "id": "bento-tiramisu-what",
+   "group": "What you send us",
+   "ask": "What is 'Bento Tiramisu'? (Write what it is, or tap don't know.)",
+   "ask_hi": "'Bento Tiramisu' क्या है? लिखें, या 'पता नहीं' दबाएँ।",
+   "kind": "text",
+   "guess": "An old item; not made now"
+  },
+  {
+   "id": "classic-tres-leches-same",
+   "group": "What you send us",
+   "ask": "Is 'Classic Tres Leches' the same as Mini Tres Leches?",
+   "ask_hi": "क्या 'Classic Tres Leches' और Mini Tres Leches एक ही है?",
+   "kind": "yes_no",
+   "guess": "Yes, an old name"
+  },
+  {
+   "id": "crunchy-choc-berliner-filling",
+   "group": "What you send us",
+   "ask": "If you still send 'Crunchy Chocolate Berliner': which filling goes in it?",
+   "ask_hi": "अगर आप अभी भी 'Crunchy Chocolate Berliner' भेजते हैं: उसमें कौन सी filling जाती है?",
+   "kind": "choice",
+   "options": [
+    "Dark Chocolate",
+    "Nutella",
+    "Hazelnut",
+    "Not made any more"
+   ],
+   "guess": "Not made any more"
+  },
+  {
+   "id": "box-600g-cakes",
+   "group": "Boxes",
+   "ask": "Do the 600 g cakes come to us WITHOUT a box, so we put each in an EB cake box?",
+   "ask_hi": "क्या 600 g cake बिना box के आते हैं, ताकि हम हर cake को EB cake box में रखें?",
+   "kind": "yes_no",
+   "guess": "Yes"
+  },
+  {
+   "id": "box-bento",
+   "group": "Boxes",
+   "ask": "Do the bento cakes come in their own box?",
+   "ask_hi": "क्या bento cake अपने box में आते हैं?",
+   "kind": "yes_no",
+   "guess": "Yes (as in your menu photos)"
+  },
+  {
+   "id": "life-korean-twisted-donut",
+   "group": "Shelf life",
+   "ask": "Korean Twisted Donut: how many days does it keep, and where?",
+   "ask_hi": "Korean Twisted Donut: कितने दिन चलता है, और कहाँ रखें?",
+   "kind": "life"
+  },
+  {
+   "id": "life-mini-tres-leches",
+   "group": "Shelf life",
+   "ask": "Mini Tres Leches: how many days does it keep, and where?",
+   "ask_hi": "Mini Tres Leches: कितने दिन चलता है, और कहाँ रखें?",
+   "kind": "life"
+  },
+  {
+   "id": "life-tiramisu-cake-600g",
+   "group": "Shelf life",
+   "ask": "Tiramisu Cake (600 g): how many days does it keep, and where?",
+   "ask_hi": "Tiramisu Cake (600 g): कितने दिन चलता है, और कहाँ रखें?",
+   "kind": "life"
+  },
+  {
+   "id": "life-chocolate-ganache-cake-600g",
+   "group": "Shelf life",
+   "ask": "Chocolate Ganache Cake (600 g): how many days does it keep, and where?",
+   "ask_hi": "Chocolate Ganache Cake (600 g): कितने दिन चलता है, और कहाँ रखें?",
+   "kind": "life"
+  },
+  {
+   "id": "life-red-hearts-cake-600g",
+   "group": "Shelf life",
+   "ask": "Red Hearts Cake (600 g): how many days does it keep, and where?",
+   "ask_hi": "Red Hearts Cake (600 g): कितने दिन चलता है, और कहाँ रखें?",
+   "kind": "life"
+  },
+  {
+   "id": "life-vintage-bow-cake-600g",
+   "group": "Shelf life",
+   "ask": "Vintage Bow Cake (600 g): how many days does it keep, and where?",
+   "ask_hi": "Vintage Bow Cake (600 g): कितने दिन चलता है, और कहाँ रखें?",
+   "kind": "life"
+  },
+  {
+   "id": "life-classic-mini-cheesecake",
+   "group": "Shelf life",
+   "ask": "Classic Mini Cheesecake (if you send it): how many days does it keep, and where?",
+   "ask_hi": "Classic Mini Cheesecake (अगर भेजते हैं): कितने दिन चलता है, और कहाँ रखें?",
+   "kind": "life"
+  },
+  {
+   "id": "life-opened-tub",
+   "group": "Shelf life",
+   "ask": "An opened tub of Strawberry, Blueberry or Nutella filling (1 year when closed): how many days does it keep after opening? Write 365 if it still keeps a year.",
+   "ask_hi": "Strawberry, Blueberry या Nutella filling का खुला tub (बंद में 1 साल): खुलने के बाद कितने दिन चलता है? अगर 1 साल ही चलता है तो 365 लिखें।",
+   "kind": "number",
+   "unit": "days"
+  }
+ ]
+}

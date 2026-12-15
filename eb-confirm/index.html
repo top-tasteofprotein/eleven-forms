@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>EB questions</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #ffffff);
+    --bg2: var(--tg-theme-secondary-bg-color, #f2f2f7);
+    --text: var(--tg-theme-text-color, #111111);
+    --hint: var(--tg-theme-hint-color, #8a8a8e);
+    --link: var(--tg-theme-link-color, #2a7ae2);
+    --btn: var(--tg-theme-button-color, #2a7ae2);
+    --btn-text: var(--tg-theme-button-text-color, #ffffff);
+    --ok: #2e9b4f;
+    --warn: #c77700;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg2); color: var(--text);
+         font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", sans-serif; }
+  header { padding: 14px 16px 6px; }
+  h1 { font-size: 20px; margin: 0; }
+  .sub { color: var(--hint); font-size: 14px; margin-top: 2px; }
+  .test { background: var(--warn); color: #fff; font-weight: 600; padding: 6px 16px; font-size: 14px; display: none; }
+  .notice { margin: 10px 16px; padding: 10px 12px; background: var(--bg); border-radius: 10px; color: var(--warn); display: none; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--hint); margin: 18px 16px 6px; }
+  .card { background: var(--bg); margin: 8px 12px; padding: 12px 14px; border-radius: 12px; border-left: 4px solid transparent; }
+  .card.done { border-left-color: var(--ok); }
+  .q { font-weight: 600; }
+  .qh { color: var(--hint); margin-top: 2px; font-size: 15px; }
+  .guess { color: var(--hint); font-size: 14px; font-style: italic; margin-top: 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .chip { border: 1.5px solid var(--hint); background: transparent; color: var(--text); border-radius: 18px;
+          padding: 7px 12px; font-size: 15px; cursor: pointer; }
+  .chip.on { background: var(--btn); border-color: var(--btn); color: var(--btn-text); }
+  .chip.dk.on { background: var(--hint); border-color: var(--hint); }
+  .row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  input[type=number], textarea { font: inherit; color: var(--text); background: var(--bg2); border: 1px solid var(--hint);
+          border-radius: 8px; padding: 8px 10px; }
+  input[type=number] { width: 96px; }
+  textarea { width: 100%; min-height: 60px; resize: vertical; margin-top: 10px; }
+  .addnote { color: var(--link); font-size: 14px; margin-top: 10px; cursor: pointer; background: none; border: 0; padding: 0; }
+  .foot { padding: 16px 16px 40px; color: var(--hint); font-size: 14px; }
+  #send { display: none; width: calc(100% - 24px); margin: 8px 12px; padding: 14px; border: 0; border-radius: 10px;
+          background: var(--btn); color: var(--btn-text); font-size: 16px; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="test" id="test">TEST: these answers do not count / TEST: ये जवाब गिने नहीं जाएँगे</div>
+<header>
+  <h1>EB questions / EB के सवाल</h1>
+  <div class="sub" id="count">Loading… / लोड हो रहा है…</div>
+</header>
+<div class="notice" id="notice"></div>
+<main id="form"></main>
+<button id="send" type="button"></button>
+<div class="foot">Answer what you know. Your answers are kept on this phone until you send.<br>
+जो पता है वो भरें। भेजने तक आपके जवाब इसी फ़ोन पर रहते हैं।</div>
+<script>
+(function () {
+  "use strict";
+  var tg = window.Telegram && window.Telegram.WebApp;
+  var IN_TG = !!(tg && tg.platform && tg.platform !== "unknown");   // "unknown" = a plain browser, not Telegram
+  var params = new URLSearchParams(location.search);
+  var MODE = params.get("m") === "test" ? "test" : "live";
+  var DRAFT_KEY = "eleven-ebq-draft-" + MODE;
+  var MAX_BYTES = 4096;
+  var questions = [], version = "", state = {};
+
+  if (MODE === "test") document.getElementById("test").style.display = "block";
+  if (IN_TG) { tg.ready(); tg.expand(); }
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function notice(msg) {
+    var n = document.getElementById("notice");
+    n.textContent = msg; n.style.display = msg ? "block" : "none";
+  }
+  function save() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(state)); } catch (e) {} }
+  function load() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || "{}") || {}; } catch (e) { return {}; } }
+
+  // One answer: {v: value} and/or {n: note}. Values: "dk" (don't know); yes_no "yes"/"no"; choice: an option;
+  // multi: a list of options ([] = none of them); number: a number; text: a string; life: {d: days, s: fridge/room}.
+  function answered(q) {
+    var a = state[q.id] || {};
+    if (a.v === undefined || a.v === null) return false;
+    if (q.kind === "life") return a.v === "dk" || (a.v && a.v.d > 0);
+    if (q.kind === "text") return a.v === "dk" || String(a.v).trim().length > 0;
+    return true;
+  }
+  function setV(q, v) {
+    state[q.id] = state[q.id] || {};
+    if (v === undefined) delete state[q.id].v; else state[q.id].v = v;
+    save(); refresh();
+  }
+
+  function chip(label, on, cls, onclick) {
+    var b = el("button", "chip" + (cls ? " " + cls : "") + (on ? " on" : ""), label);
+    b.type = "button"; b.onclick = onclick;
+    return b;
+  }
+
+  function renderCard(q) {
+    var card = el("div", "card"); card.id = "q-" + q.id;
+    card.appendChild(el("div", "q", q.ask));
+    if (q.ask_hi) card.appendChild(el("div", "qh", q.ask_hi));
+    if (q.guess) card.appendChild(el("div", "guess", "We think / हमें लगता है: " + q.guess));
+    var body = el("div"); card.appendChild(body);
+    var noteBox = el("textarea"); noteBox.maxLength = 300; noteBox.placeholder = "Note (optional) / नोट";
+    var a = state[q.id] || {};
+    noteBox.value = a.n || ""; noteBox.style.display = a.n ? "block" : "none";
+    noteBox.oninput = function () {
+      state[q.id] = state[q.id] || {};
+      if (noteBox.value.trim()) state[q.id].n = noteBox.value; else delete state[q.id].n;
+      save(); refresh(true);
+    };
+    var add = el("button", "addnote", "+ Add a note / नोट लिखें"); add.type = "button";
+    add.style.display = a.n ? "none" : "inline";
+    add.onclick = function () { noteBox.style.display = "block"; add.style.display = "none"; noteBox.focus(); };
+    card._draw = function () {
+      var a = state[q.id] || {}, v = a.v;
+      body.textContent = "";
+      var chips = el("div", "chips");
+      var dk = function () { return chip("Don't know / पता नहीं", v === "dk", "dk", function () { setV(q, v === "dk" ? undefined : "dk"); }); };
+      if (q.kind === "yes_no") {
+        chips.appendChild(chip("Yes / हाँ", v === "yes", "", function () { setV(q, v === "yes" ? undefined : "yes"); }));
+        chips.appendChild(chip("No / नहीं", v === "no", "", function () { setV(q, v === "no" ? undefined : "no"); }));
+        chips.appendChild(dk());
+        body.appendChild(chips);
+      } else if (q.kind === "choice") {
+        (q.options || []).forEach(function (o) {
+          chips.appendChild(chip(o, v === o, "", function () { setV(q, v === o ? undefined : o); }));
+        });
+        chips.appendChild(dk());
+        body.appendChild(chips);
+      } else if (q.kind === "multi") {
+        var list = Array.isArray(v) ? v : [];
+        (q.options || []).forEach(function (o) {
+          var on = list.indexOf(o) >= 0;
+          chips.appendChild(chip((on ? "✓ " : "") + o, on, "", function () {
+            var next = list.filter(function (x) { return x !== o; });
+            if (!on) next.push(o);
+            setV(q, next);
+          }));
+        });
+        chips.appendChild(chip("None of them / कोई नहीं", Array.isArray(v) && v.length === 0, "", function () {
+          setV(q, Array.isArray(v) && v.length === 0 ? undefined : []);
+        }));
+        chips.appendChild(dk());
+        body.appendChild(chips);
+      } else if (q.kind === "number" || q.kind === "life") {
+        var row = el("div", "row");
+        var inp = el("input"); inp.type = "number"; inp.inputMode = "numeric"; inp.min = "1"; inp.max = "3650";
+        inp.step = "1"; inp.placeholder = "0";
+        var days = q.kind === "life" ? (v && v !== "dk" ? v.d : "") : (v !== undefined && v !== "dk" ? v : "");
+        inp.value = days === undefined || days === null ? "" : days;
+        inp.oninput = function () {
+          var n = parseInt(inp.value, 10);
+          var cur = (state[q.id] || {}).v;
+          if (q.kind === "life") {
+            var s = cur && cur !== "dk" ? cur.s : null;
+            state[q.id] = state[q.id] || {};
+            if (n > 0 && n <= 3650) state[q.id].v = { d: n, s: s || null };
+            else if (cur && cur !== "dk" && cur.s) state[q.id].v = { d: null, s: cur.s };
+            else delete state[q.id].v;
+          } else {
+            state[q.id] = state[q.id] || {};
+            if (n >= 0 && n <= 3650) state[q.id].v = n; else delete state[q.id].v;
+          }
+          save(); refresh(true);
+        };
+        row.appendChild(inp);
+        row.appendChild(el("span", "", q.kind === "life" ? "days / दिन" : (q.unit === "days" ? "days / दिन" : (q.unit || ""))));
+        body.appendChild(row);
+        if (q.kind === "life") {
+          var s = v && v !== "dk" ? v.s : null;
+          var pick = function (key) {
+            var cur = (state[q.id] || {}).v, d = cur && cur !== "dk" ? cur.d : null;
+            setV(q, { d: d, s: s === key ? null : key });
+          };
+          chips.appendChild(chip("Fridge / फ्रिज", s === "fridge", "", function () { pick("fridge"); }));
+          chips.appendChild(chip("Room / बाहर (कमरे में)", s === "room", "", function () { pick("room"); }));
+        }
+        chips.appendChild(dk());
+        body.appendChild(chips);
+      } else if (q.kind === "text") {
+        var ta = el("textarea"); ta.maxLength = 500; ta.placeholder = "Write here / यहाँ लिखें";
+        ta.value = v && v !== "dk" ? v : "";
+        ta.oninput = function () {
+          state[q.id] = state[q.id] || {};
+          if (ta.value.trim()) state[q.id].v = ta.value; else delete state[q.id].v;
+          save(); refresh(true);
+        };
+        body.appendChild(ta);
+        chips.appendChild(dk());
+        body.appendChild(chips);
+      }
+    };
+    card._draw();
+    card.appendChild(add); card.appendChild(noteBox);
+    return card;
+  }
+
+  function payload() {
+    var a = {};
+    questions.forEach(function (q) {
+      var x = state[q.id]; if (!x) return;
+      var out = {};
+      if (answered(q)) out.v = x.v;
+      if (x.n && x.n.trim()) out.n = x.n.trim().slice(0, 300);
+      if (out.v !== undefined || out.n) a[q.id] = out;
+    });
+    return { f: "ebq", v: version, m: MODE, a: a };
+  }
+
+  function count() { return questions.filter(answered).length; }
+
+  // soft = typing in a box: redraw only the ticks and the count, not the boxes (the keyboard stays open)
+  function refresh(soft) {
+    questions.forEach(function (q) {
+      var c = document.getElementById("q-" + q.id);
+      if (!c) return;
+      c.classList.toggle("done", answered(q));
+      if (!soft) c._draw();
+    });
+    var n = count();
+    document.getElementById("count").textContent =
+      n + " of " + questions.length + " answered / " + questions.length + " में से " + n + " के जवाब";
+    var label = "Send " + n + " answers / भेजें";
+    if (IN_TG && tg.MainButton) {
+      tg.MainButton.setText(label);
+      if (n > 0 || Object.keys(payload().a).length) tg.MainButton.show(); else tg.MainButton.hide();
+    } else {
+      var b = document.getElementById("send");
+      b.textContent = label; b.style.display = "block";
+    }
+  }
+
+  function send() {
+    var data = JSON.stringify(payload());
+    var bytes = new TextEncoder().encode(data).length;
+    if (bytes > MAX_BYTES) {
+      notice("Too long to send. Please make the notes shorter. / बहुत लंबा है, नोट छोटे करें।");
+      return;
+    }
+    if (!Object.keys(payload().a).length) {
+      notice("Nothing to send yet. / अभी भेजने को कुछ नहीं है।");
+      return;
+    }
+    if (!IN_TG || !tg.sendData) {
+      notice("Open this form from the Eleven bot in Telegram. / यह form Telegram में Eleven bot से खोलें।");
+      return;
+    }
+    try {
+      tg.sendData(data);           // Telegram closes the form and gives the answers to the bot
+    } catch (e) {
+      notice("Could not send from here. Open the form with the 'Open form' button in the bot's chat. / " +
+             "यहाँ से नहीं भेज सकते। Bot की chat में 'Open form' button से खोलें।");
+    }
+  }
+
+  function build() {
+    var main = document.getElementById("form"), group = null;
+    questions.forEach(function (q) {
+      if (q.group !== group) { group = q.group; main.appendChild(el("h2", "", group || "")); }
+      main.appendChild(renderCard(q));
+    });
+    if (IN_TG && tg.MainButton) tg.MainButton.onClick(send);
+    if (!IN_TG) notice("Open this form from the Eleven bot in Telegram to send it. / भेजने के लिए यह form Telegram में Eleven bot से खोलें।");
+    document.getElementById("send").onclick = send;
+    refresh();
+  }
+
+  fetch("questions.json?t=" + Date.now(), { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (d) {
+      version = d.version || "";
+      questions = d.questions || [];
+      var saved = load();
+      questions.forEach(function (q) { if (saved[q.id]) state[q.id] = saved[q.id]; });
+      build();
+    })
+    .catch(function () {
+      document.getElementById("count").textContent = "";
+      notice("The questions did not load. Check the internet and open the form again. / " +
+             "सवाल लोड नहीं हुए। Internet देखें और form फिर खोलें।");
+    });
+})();
+</script>
+</body>
+</html>
