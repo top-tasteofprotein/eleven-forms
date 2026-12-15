@@ -82,12 +82,17 @@
   function notice(msg) {
     var n = document.getElementById("notice");
     n.textContent = msg; n.style.display = msg ? "block" : "none";
+    if (msg) n.scrollIntoView({ behavior: "smooth", block: "center" });
   }
   function save() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(state)); } catch (e) {} }
   function load() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || "{}") || {}; } catch (e) { return {}; } }
 
   // One answer: {v: value} and/or {n: note}. Values: "dk" (don't know); yes_no "yes"/"no"; choice: an option;
   // multi: a list of options ([] = none of them); number: a number; text: a string; life: {d: days, s: fridge/room}.
+  function needsDays(q) {
+    var v = (state[q.id] || {}).v;
+    return q.kind === "life" && v && v !== "dk" && !(v.d > 0);
+  }
   function answered(q) {
     var a = state[q.id] || {};
     if (a.v === undefined || a.v === null) return false;
@@ -99,6 +104,18 @@
     state[q.id] = state[q.id] || {};
     if (v === undefined) delete state[q.id].v; else state[q.id].v = v;
     save(); refresh();
+  }
+
+  function fits(q, v) {          // a saved answer still fits the question (the question may have changed)
+    if (v === "dk") return true;
+    var opts = q.options || [];
+    if (q.kind === "yes_no") return v === "yes" || v === "no";
+    if (q.kind === "choice") return opts.indexOf(v) >= 0;
+    if (q.kind === "multi") return Array.isArray(v) && v.every(function (x) { return opts.indexOf(x) >= 0; });
+    if (q.kind === "number") return typeof v === "number" && isFinite(v);
+    if (q.kind === "text") return typeof v === "string";
+    if (q.kind === "life") return !!v && typeof v === "object" && (v.d == null || typeof v.d === "number");
+    return false;
   }
 
   function chip(label, on, cls, onclick) {
@@ -147,7 +164,7 @@
           chips.appendChild(chip((on ? "✓ " : "") + o, on, "", function () {
             var next = list.filter(function (x) { return x !== o; });
             if (!on) next.push(o);
-            setV(q, next);
+            setV(q, next.length ? next : undefined);   // only the "None of them" chip means none
           }));
         });
         chips.appendChild(chip("None of them / कोई नहीं", Array.isArray(v) && v.length === 0, "", function () {
@@ -190,6 +207,11 @@
         }
         chips.appendChild(dk());
         body.appendChild(chips);
+        if (q.kind === "life") {
+          var nd = el("div", "guess needdays", "Please write the days too. / दिन भी लिखें।");
+          nd.style.display = needsDays(q) ? "block" : "none";
+          body.appendChild(nd);
+        }
       } else if (q.kind === "text") {
         var ta = el("textarea"); ta.maxLength = 500; ta.placeholder = "Write here / यहाँ लिखें";
         ta.value = v && v !== "dk" ? v : "";
@@ -228,6 +250,10 @@
       var c = document.getElementById("q-" + q.id);
       if (!c) return;
       c.classList.toggle("done", answered(q));
+      var hint = c.querySelector(".needdays");
+      if (hint) hint.style.display = needsDays(q) ? "block" : "none";
+      var dkChip = c.querySelector(".chip.dk");
+      if (dkChip) dkChip.classList.toggle("on", (state[q.id] || {}).v === "dk");
       if (!soft) c._draw();
     });
     var n = count();
@@ -284,7 +310,14 @@
       version = d.version || "";
       questions = d.questions || [];
       var saved = load();
-      questions.forEach(function (q) { if (saved[q.id]) state[q.id] = saved[q.id]; });
+      questions.forEach(function (q) {
+        var x = saved[q.id];
+        if (!x || typeof x !== "object" || Array.isArray(x)) return;
+        var keep = {};
+        if (typeof x.n === "string") keep.n = x.n;
+        if (x.v !== undefined && fits(q, x.v)) keep.v = x.v;
+        if (keep.n || keep.v !== undefined) state[q.id] = keep;
+      });
       build();
     })
     .catch(function () {
