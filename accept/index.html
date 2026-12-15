@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>What came</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="../config.js"></script>
+<link rel="stylesheet" href="../common.css">
+<script src="../common.js"></script>
+</head>
+<body>
+<div class="test" id="test">TEST: nothing counts</div>
+<header>
+  <h1 id="title">✏️ What came</h1>
+  <div class="sub" id="sub">Loading… / लोड हो रहा है…</div>
+</header>
+<div class="notice" id="notice"></div>
+<main id="form"></main>
+<button id="send" type="button"></button>
+<div class="foot">Change only the lines that are different. Damaged pieces never go into stock; EB sees them.<br>
+सिर्फ़ जो अलग है वही बदलें। टूटा/खराब माल stock में नहीं जाता, EB को दिखेगा।</div>
+<script>
+// The kitchen's "✏️ Something different" (EBI-2; design 13, section 4b): each sent line with what came (good) and
+// what came damaged, plus extra items. A number over 3x what was sent turns amber and needs a second press.
+(function () {
+  "use strict";
+  var EF = window.EF, el = EF.el;
+  var D = null, got = {}, dmg = {}, extra = {}, names = {}, half = {}, warned = false;
+
+  function amber(id, sent) { return (got[id] || 0) + (dmg[id] || 0) > 3 * Math.max(sent, 1); }
+  function lineCard(ln) {
+    var c = el("div", "line"); c.id = "l-" + ln.id;
+    c.appendChild(el("div", "lname", ln.n));
+    c.appendChild(el("div", "lsub", "Sent / भेजा: " + ln.q + (ln.u ? " · use by " + EF.dayLabel(ln.u, "") : "")));
+    var r1 = el("div", "lrow"); r1.appendChild(el("span", "", "Came good / सही आया"));
+    r1.appendChild(EF.qtyBox(got[ln.id], half[ln.id], function (v) { got[ln.id] = v; warned = false; mark(ln); refresh(); }));
+    var r2 = el("div", "lrow"); r2.appendChild(el("span", "", "Damaged / खराब"));
+    r2.appendChild(EF.qtyBox(dmg[ln.id], half[ln.id], function (v) { dmg[ln.id] = v; warned = false; mark(ln); refresh(); }));
+    c.appendChild(r1); c.appendChild(r2); c.appendChild(el("div", "warn"));
+    return c;
+  }
+  function mark(ln) {
+    var c = document.getElementById("l-" + ln.id); if (!c) return;
+    var a = amber(ln.id, ln.q), diff = (got[ln.id] !== ln.q) || (dmg[ln.id] || 0) > 0;
+    c.classList.toggle("amber", a || diff);
+    c.querySelector(".warn").textContent = a ? "Much more than sent. Check the number. / भेजे से बहुत ज़्यादा, number देखें।" : "";
+  }
+  function draw() {
+    var main = document.getElementById("form"); main.innerHTML = "";
+    D.lines.forEach(function (ln) { main.appendChild(lineCard(ln)); });
+    var ex = Object.keys(extra);
+    if (ex.length) {
+      main.appendChild(el("h2", "", "Extra (not on the list) / ज़्यादा आया"));
+      ex.forEach(function (id) {
+        var c = el("div", "line"); c.appendChild(el("div", "lname", names[id]));
+        var r = el("div", "lrow"); r.appendChild(el("span", "", "Came / आया"));
+        r.appendChild(EF.qtyBox(extra[id], half[id], function (v) { extra[id] = v; refresh(); }));
+        c.appendChild(r); main.appendChild(c);
+      });
+    }
+    var add = el("div", "add"), sel = el("select");
+    sel.appendChild(new Option("+ Something extra came / कुछ ज़्यादा आया", ""));
+    D.items.forEach(function (it) {
+      if (!D.lines.some(function (l) { return l.id === it.id; }) && !(it.id in extra)) sel.appendChild(new Option(it.n, it.id));
+    });
+    sel.onchange = function () { if (sel.value) { extra[sel.value] = 1; draw(); } };
+    add.appendChild(sel); main.appendChild(add);
+    D.lines.forEach(mark);
+    refresh();
+  }
+  function refresh() { EF.mainButton("Save what came / सेव करें", true, save); }
+  function save() {
+    var l = {}, x = {}, amb = [];
+    D.lines.forEach(function (ln) {
+      l[ln.id] = [got[ln.id] || 0, dmg[ln.id] || 0];
+      if (amber(ln.id, ln.q)) amb.push(ln.n);
+    });
+    Object.keys(extra).forEach(function (id) { if (extra[id] > 0) x[id] = extra[id]; });
+    if (amb.length && !warned) {
+      warned = true;
+      EF.notice("Please check: " + amb.join(", ") + ", then press Save again. / ये number देखें, फिर Save दबाएँ।");
+      return;
+    }
+    EF.send({ f: "acc", v: 1, sid: D.sid, l: l, x: x });
+  }
+
+  EF.load().then(function (res) {
+    D = res.data;
+    if (!D) throw "This delivery is already received, or closed. / यह सामान पहले ही ले लिया गया है।";
+    D.items.forEach(function (it) { names[it.id] = it.n; half[it.id] = !!it.h; });
+    D.lines.forEach(function (ln) { got[ln.id] = ln.q; dmg[ln.id] = 0; names[ln.id] = ln.n; });
+    if (/T$/.test(D.sid)) document.getElementById("test").style.display = "block";
+    document.getElementById("title").textContent = "✏️ " + D.kn + ": what came";
+    document.getElementById("sub").textContent = "Filled with what was sent. / जो भेजा वही भरा है।";
+    draw();
+  }).catch(function (e) {
+    document.getElementById("sub").textContent = "";
+    EF.notice(typeof e === "string" ? e : "Something went wrong. Close and open again. / कुछ गड़बड़ हुई, फिर खोलें।");
+  });
+})();
+</script>
+</body>
+</html>

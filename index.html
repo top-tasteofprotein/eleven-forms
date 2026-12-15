@@ -9,11 +9,12 @@
 // data rides in the address after "#", so it is kept on the way.
 (function () {
   "use strict";
-  var FORMS = { eb: "eb-confirm/?m=live", ebtest: "eb-confirm/?m=test" };
+  var FORMS = { eb: "eb-confirm/?m=live", ebtest: "eb-confirm/?m=test", send: "send/?f=send" };
   var tg = window.Telegram && window.Telegram.WebApp;
   var start = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) ||
               new URLSearchParams(location.search).get("tgWebAppStartParam") || "";
-  if (FORMS[start]) { location.replace(FORMS[start] + "&s=" + encodeURIComponent(start) + location.hash); return; }
+  var target = FORMS[start] || (/^acc_[A-Za-z0-9]+$/.test(start) ? "accept/?f=acc" : "");
+  if (target) { location.replace(target + "&s=" + encodeURIComponent(start) + location.hash); return; }
   if (start) document.getElementById("msg").textContent =
     "This form is not known. Please ask the founder. / यह form पता नहीं है, founder से पूछें।";
 })();

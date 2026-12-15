@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Send</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="../config.js"></script>
+<link rel="stylesheet" href="../common.css">
+<script src="../common.js"></script>
+</head>
+<body>
+<div class="test" id="test">TEST: nothing reaches the group, nothing counts</div>
+<header>
+  <h1>🚚 Send</h1>
+  <div class="sub" id="sub">Loading… / लोड हो रहा है…</div>
+</header>
+<div class="notice" id="notice"></div>
+<div class="who" id="who"></div>
+<div class="tabs" id="tabs"></div>
+<main id="form"></main>
+<button id="send" type="button"></button>
+<div class="foot">Change only what is different, then Send. Each line's use-by is filled from the item's life; change
+it only for an older piece.<br>जो अलग है वही बदलें, फिर Send दबाएँ।</div>
+<script>
+// EB's daily send (EBI-2; design 13, section 4a): both kitchens on one screen, filled from the last send. Each line
+// has a use-by day (send day + life - 1), changeable; an item with no known life needs a day picked. A number over
+// 3x the last send (or over 30 with none) turns amber and needs a second press of Send.
+(function () {
+  "use strict";
+  var EF = window.EF, el = EF.el;
+  var K = [["HSR", "HSR"], ["BEL", "Bellandur"]];
+  var GROUPS = [["berliner", "Berliner"], ["filling", "Fillings (tubs)"], ["slice", "Slices"], ["bento", "Bento cakes"],
+                ["600g", "600 g cakes"], ["other", "Brownies and barks"], ["packaging", "Packaging"]];
+  var D = null, items = {}, tab = "HSR", on = { HSR: true, BEL: true }, lines = { HSR: {}, BEL: {} }, warned = false;
+  var DRAFT = "";
+
+  function save() { try { localStorage.setItem(DRAFT, JSON.stringify({ lines: lines, on: on })); } catch (e) {} }
+  function usual(k, id) { return (D.last[k] || {})[id] || 0; }
+  function amber(k, id) { var q = (lines[k][id] || {}).q || 0, u = usual(k, id); return u > 0 ? q > 3 * u : q > 30; }
+  function needDay(k, id) {
+    var ln = lines[k][id] || {}, it = items[id];
+    return it && it.g !== "packaging" && (ln.q || 0) > 0 && !ln.u;
+  }
+  function defaultDay(it) { return it.g === "packaging" || !it.l ? null : EF.addDays(D.day, Math.max(it.l, 1) - 1); }
+
+  function lineCard(k, id) {
+    var it = items[id], ln = lines[k][id], c = el("div", "line"); c.id = "l-" + k + "-" + id;
+    c.appendChild(el("div", "lname", it.n + (it.h ? " (tub)" : "")));
+    var row = el("div", "lrow");
+    row.appendChild(EF.qtyBox(ln.q, it.h, function (v) { ln.q = v; warned = false; mark(k, id); save(); refresh(); }));
+    if (it.g !== "packaging") {
+      var d = el("input"); d.type = "date"; d.min = EF.addDays(D.day, -7); d.value = ln.u || "";
+      d.onchange = function () { ln.u = d.value || null; mark(k, id); save(); refresh(); };
+      var lab = el("label", "lsub", "use by "); lab.appendChild(d);
+      row.appendChild(lab);
+    }
+    c.appendChild(row);
+    c.appendChild(el("div", "warn")); c.appendChild(el("div", "red"));
+    setTimeout(function () { mark(k, id); }, 0);
+    return c;
+  }
+  function mark(k, id) {
+    var c = document.getElementById("l-" + k + "-" + id); if (!c) return;
+    var a = amber(k, id), n = needDay(k, id);
+    c.classList.toggle("amber", a); c.classList.toggle("need", n);
+    c.querySelector(".warn").textContent = a ? "Much more than usual (" + usual(k, id) + "). Check the number. / सामान्य से बहुत ज़्यादा, number देखें।" : "";
+    c.querySelector(".red").textContent = n ? "Pick the use-by day. / Use-by दिन चुनें।" : "";
+  }
+
+  function draw() {
+    var main = document.getElementById("form"); main.innerHTML = "";
+    var tabs = document.getElementById("tabs"); tabs.innerHTML = "";
+    K.forEach(function (kk) {
+      var t = el("div", "tab" + (tab === kk[0] ? " on" : ""), kk[1] + " · " + count(kk[0]));
+      t.onclick = function () { tab = kk[0]; draw(); };
+      tabs.appendChild(t);
+    });
+    var who = document.getElementById("who"); who.innerHTML = "";
+    K.forEach(function (kk) {
+      var chip = el("button", "chip" + (on[kk[0]] ? " on" : ""), (on[kk[0]] ? "✓ " : "") + "Send to " + kk[1]);
+      chip.type = "button";
+      chip.onclick = function () { on[kk[0]] = !on[kk[0]]; save(); draw(); };
+      who.appendChild(chip);
+    });
+    if (!on[tab]) { main.appendChild(el("div", "notice", "Not sending to this kitchen today. / आज इस kitchen को नहीं भेज रहे।")); main.lastChild.style.display = "block"; refresh(); return; }
+    GROUPS.forEach(function (g) {
+      var ids = Object.keys(lines[tab]).filter(function (id) { return items[id] && items[id].g === g[0]; });
+      if (!ids.length) return;
+      main.appendChild(el("h2", "", g[1]));
+      ids.forEach(function (id) { main.appendChild(lineCard(tab, id)); });
+    });
+    var add = el("div", "add"), sel = el("select");
+    sel.appendChild(new Option("+ Add an item / item जोड़ें", ""));
+    D.items.forEach(function (it) { if (!(it.id in lines[tab])) sel.appendChild(new Option(it.n, it.id)); });
+    sel.onchange = function () {
+      if (!sel.value) return;
+      lines[tab][sel.value] = { q: 0, u: defaultDay(items[sel.value]) }; save(); draw();
+      var c = document.getElementById("l-" + tab + "-" + sel.value); if (c) c.scrollIntoView({ block: "center" });
+    };
+    add.appendChild(sel); main.appendChild(add);
+    refresh();
+  }
+  function count(k) { return Object.keys(lines[k]).filter(function (id) { return (lines[k][id].q || 0) > 0; }).length; }
+  function refresh() {
+    var parts = K.filter(function (kk) { return on[kk[0]] && count(kk[0]); }).map(function (kk) { return kk[1] + " " + count(kk[0]); });
+    EF.mainButton("Send: " + (parts.join(" · ") || "nothing yet"), parts.length > 0, send);
+    var tabs = document.getElementById("tabs").children;
+    K.forEach(function (kk, i) { if (tabs[i]) tabs[i].textContent = kk[1] + " · " + count(kk[0]); });
+  }
+  function send() {
+    var out = { f: "send", v: 1, k: {} }, need = [], amb = [];
+    K.forEach(function (kk) {
+      var k = kk[0]; if (!on[k] || !count(k)) return;
+      var l = {};
+      Object.keys(lines[k]).forEach(function (id) {
+        var ln = lines[k][id]; if (!(ln.q > 0)) return;
+        if (needDay(k, id)) need.push(kk[1] + ": " + items[id].n);
+        if (amber(k, id)) amb.push(kk[1] + ": " + items[id].n);
+        l[id] = [ln.q, items[id].g === "packaging" ? null : ln.u];
+      });
+      out.k[k] = { l: l };
+    });
+    if (need.length) { EF.notice("Pick the use-by day for: " + need.join(", ") + " / इनका use-by दिन चुनें।"); return; }
+    if (amb.length && !warned) {
+      warned = true;
+      EF.notice("Please check these numbers, then press Send again: " + amb.join(", ") + " / ये number देखें, फिर Send दबाएँ।");
+      return;
+    }
+    EF.send(out, function () { try { localStorage.removeItem(DRAFT); } catch (e) {} });
+  }
+
+  EF.load().then(function (res) {
+    D = res.data;
+    if (!D) throw "This form is closed now. / यह form अभी बंद है।";
+    D.items.forEach(function (it) { items[it.id] = it; });
+    if (D.test) document.getElementById("test").style.display = "block";
+    DRAFT = "eleven-send-draft-" + D.day + (D.test ? "-test" : "");
+    var saved = null; try { saved = JSON.parse(localStorage.getItem(DRAFT) || "null"); } catch (e) {}
+    K.forEach(function (kk) {
+      var k = kk[0];
+      Object.keys(D.last[k] || {}).forEach(function (id) {
+        if (items[id]) lines[k][id] = { q: D.last[k][id], u: defaultDay(items[id]) };
+      });
+      if (saved && saved.lines && saved.lines[k]) Object.keys(saved.lines[k]).forEach(function (id) {
+        var s = saved.lines[k][id];
+        if (items[id] && s && typeof s.q === "number" && s.q >= 0) lines[k][id] = { q: s.q, u: typeof s.u === "string" ? s.u : null };
+      });
+    });
+    if (saved && saved.on) on = { HSR: saved.on.HSR !== false, BEL: saved.on.BEL !== false };
+    document.getElementById("sub").textContent = "Day " + EF.dayLabel(D.day, "") + (Object.keys(D.last.HSR || {}).length || Object.keys(D.last.BEL || {}).length ? " · filled from the last send" : " · add the items you send");
+    draw();
+  }).catch(function (e) {
+    document.getElementById("sub").textContent = "";
+    EF.notice(typeof e === "string" ? e : "Something went wrong. Close and open again. / कुछ गड़बड़ हुई, फिर खोलें।");
+  });
+})();
+</script>
+</body>
+</html>
