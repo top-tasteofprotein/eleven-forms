@@ -39,18 +39,19 @@ it only for an older piece.<br>जो अलग है वही बदलें
   function save() { try { localStorage.setItem(DRAFT, JSON.stringify({ lines: lines, on: on })); } catch (e) {} }
   function usual(k, id) { return (D.last[k] || {})[id] || 0; }
   function amber(k, id) { var q = (lines[k][id] || {}).q || 0, u = usual(k, id); return u > 0 ? q > 3 * u : q > 30; }
+  function dated(it) { return it.g !== "packaging" || !!it.l; }   // piping bags have a life, other packaging not
   function needDay(k, id) {
     var ln = lines[k][id] || {}, it = items[id];
-    return it && it.g !== "packaging" && (ln.q || 0) > 0 && !ln.u;
+    return it && dated(it) && (ln.q || 0) > 0 && !ln.u;
   }
-  function defaultDay(it) { return it.g === "packaging" || !it.l ? null : EF.addDays(D.day, Math.max(it.l, 1) - 1); }
+  function defaultDay(it) { return !dated(it) || !it.l ? null : EF.addDays(D.day, Math.max(it.l, 1) - 1); }
 
   function lineCard(k, id) {
     var it = items[id], ln = lines[k][id], c = el("div", "line"); c.id = "l-" + k + "-" + id;
     c.appendChild(el("div", "lname", it.n + (it.h && !/tub/i.test(it.n) ? " (tub)" : "")));
     var row = el("div", "lrow");
     row.appendChild(EF.qtyBox(ln.q, it.h, function (v) { ln.q = v; warned = false; mark(k, id); save(); refresh(); }));
-    if (it.g !== "packaging") {
+    if (dated(it)) {
       var d = el("input"); d.type = "date"; d.min = EF.addDays(D.day, -7); d.max = EF.addDays(D.day, 400);
       d.value = ln.u || "";
       d.onchange = function () { ln.u = d.value || null; mark(k, id); save(); refresh(); };
@@ -121,9 +122,9 @@ it only for an older piece.<br>जो अलग है वही बदलें
       var l = {};
       Object.keys(lines[k]).forEach(function (id) {
         var ln = lines[k][id]; if (!(ln.q > 0)) return;
-        if (needDay(k, id) || (items[id].g !== "packaging" && badDay(ln.u))) need.push(kk[1] + ": " + items[id].n);
+        if (needDay(k, id) || (dated(items[id]) && badDay(ln.u))) need.push(kk[1] + ": " + items[id].n);
         if (amber(k, id)) amb.push(kk[1] + ": " + items[id].n);
-        l[id] = [ln.q, items[id].g === "packaging" ? null : ln.u];
+        l[id] = [ln.q, dated(items[id]) ? ln.u : null];
       });
       out.k[k] = { l: l };
       if ((D.sent_today || {})[k]) again.push(kk[1] + " (" + D.sent_today[k].join(", ") + ")");
