@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Stock count</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="../config.js"></script>
+<link rel="stylesheet" href="../common.css">
+<script src="../common.js"></script>
+</head>
+<body>
+<header>
+  <h1 id="title">📋 Stock count</h1>
+  <div class="sub" id="sub">Loading… / लोड हो रहा है…</div>
+</header>
+<div class="notice" id="notice"></div>
+<div class="tabs" id="tabs"></div>
+<main id="form"></main>
+<button id="send" type="button"></button>
+<div class="foot">Count what is really there. Fill every box: 0 if none. Fillings in tubs, a half tub = 0.5.<br>
+जो सच में है वही गिनें। हर box भरें: नहीं है तो 0। Filling tub में, आधा tub = 0.5।</div>
+<script>
+// The kitchen's stock count (EBI-1, founder 15 Dec 2026; design 13, section 4c): two tabs (Food: fridge first, then
+// outside the fridge; Packaging), every item of the kitchen, every box to fill (0 = none). A draft stays on the phone
+// until it is sent. Nothing here goes to Petpooja.
+(function () {
+  "use strict";
+  var EF = window.EF, el = EF.el;
+  var D = null, q = {}, tab = "food", DRAFT = "", tried = false;
+  var MAX_Q = 999;
+
+  function digits(t) { return String(t || "").replace(/[०-९]/g, function (d) { return String("०१२३४५६७८९".indexOf(d)); }).trim(); }
+  function ok(v, half) {
+    if (v === "" || v == null) return false;
+    var n = Number(v), step = half ? 0.5 : 1;
+    return !isNaN(n) && n >= 0 && n <= MAX_Q && Math.abs(n / step - Math.round(n / step)) < 1e-9;
+  }
+  function save() { try { localStorage.setItem(DRAFT, JSON.stringify(q)); } catch (e) {} }
+  function tabOf(it) { return it.s === "pack" ? "pack" : "food"; }
+  function filled(t) { return D.items.filter(function (it) { return (!t || tabOf(it) === t) && ok(q[it.id], it.h); }).length; }
+  function total(t) { return D.items.filter(function (it) { return !t || tabOf(it) === t; }).length; }
+
+  // A number box with - and +; empty until someone fills it (empty is "not counted yet", never a quiet 0).
+  function box(it) {
+    var wrap = el("div", "qty"), minus = el("button", "", "−"), plus = el("button", "", "+"), inp = el("input");
+    minus.type = plus.type = "button";
+    inp.type = "number"; inp.inputMode = it.h ? "decimal" : "numeric"; inp.min = "0"; inp.step = it.h ? "0.5" : "1";
+    inp.value = q[it.id] == null ? "" : String(q[it.id]);
+    var step = it.h ? 0.5 : 1;
+    function set(v) { v = Math.min(MAX_Q, Math.max(0, Math.round(v / step) * step)); inp.value = String(v); q[it.id] = v; changed(it); }
+    minus.onclick = function () { var n = Number(digits(inp.value)); set((isNaN(n) || inp.value === "" ? 0 : n) - step); };
+    plus.onclick = function () { var n = Number(digits(inp.value)); set((isNaN(n) || inp.value === "" ? 0 : n) + step); };
+    inp.oninput = function () { var t = digits(inp.value); q[it.id] = t === "" ? null : Number(t); changed(it); };
+    wrap.appendChild(minus); wrap.appendChild(inp); wrap.appendChild(plus);
+    return wrap;
+  }
+  function changed(it) { mark(it); save(); refresh(); }
+  function mark(it) {
+    var c = document.getElementById("l-" + it.id); if (!c) return;
+    var bad = q[it.id] != null && !ok(q[it.id], it.h), empty = q[it.id] == null;
+    c.classList.toggle("need", bad || (tried && empty));
+    c.querySelector(".red").textContent = bad ? (it.h ? "Whole tubs or halves (0.5), up to 999. / पूरे tub या आधा (0.5)।" : "A whole number, up to 999. / पूरा number, 999 तक।")
+      : (tried && empty ? "Fill this: 0 if none. / भरें: नहीं है तो 0।" : "");
+  }
+  function lineCard(it) {
+    var c = el("div", "line"); c.id = "l-" + it.id;
+    var w = D.units[it.u] || [it.u, it.u];
+    c.appendChild(el("div", "lname", it.n));
+    var row = el("div", "lrow");
+    row.appendChild(el("span", "lsub", w[0] + " / " + w[1]));
+    row.appendChild(box(it));
+    c.appendChild(row);
+    c.appendChild(el("div", "red"));
+    setTimeout(function () { mark(it); }, 0);
+    return c;
+  }
+  function draw() {
+    var tabs = document.getElementById("tabs"); tabs.innerHTML = "";
+    [["food", "Food"], ["pack", "Packaging"]].forEach(function (t) {
+      var b = el("div", "tab" + (tab === t[0] ? " on" : ""), t[1] + " · " + filled(t[0]) + "/" + total(t[0]));
+      b.onclick = function () { tab = t[0]; draw(); window.scrollTo(0, 0); };
+      tabs.appendChild(b);
+    });
+    var main = document.getElementById("form"); main.innerHTML = "";
+    D.sections.forEach(function (s) {
+      var its = D.items.filter(function (it) { return it.s === s[0] && tabOf(it) === tab; });
+      if (!its.length) return;
+      main.appendChild(el("h2", "", s[1] + (s[2] !== s[1] ? " / " + s[2] : "")));
+      its.forEach(function (it) { main.appendChild(lineCard(it)); });
+    });
+    refresh();
+  }
+  function refresh() {
+    var n = filled(), all = total();
+    EF.mainButton(n === all ? "Send count" : "Send count · " + n + " of " + all + " filled", true, send);
+    var tabs = document.getElementById("tabs").children;
+    [["food", "Food"], ["pack", "Packaging"]].forEach(function (t, i) { if (tabs[i]) tabs[i].textContent = t[1] + " · " + filled(t[0]) + "/" + total(t[0]); });
+  }
+  function send() {
+    tried = true;
+    var missing = D.items.filter(function (it) { return !ok(q[it.id], it.h); });
+    if (missing.length) {
+      var first = missing[0];
+      if (tabOf(first) !== tab) { tab = tabOf(first); draw(); } else { D.items.forEach(mark); }
+      EF.notice("Fill every box, 0 if none: " + missing.length + " left (first: " + first.n + "). / हर box भरें, नहीं है तो 0: " + missing.length + " बाकी।");
+      var c = document.getElementById("l-" + first.id); if (c) c.scrollIntoView({ block: "center" });
+      return;
+    }
+    var l = {};
+    D.items.forEach(function (it) { l[it.id] = Number(q[it.id]); });
+    EF.send({ f: "cnt", v: 1, k: D.k, day: D.day, l: l }, function () { try { localStorage.removeItem(DRAFT); } catch (e) {} });
+  }
+
+  EF.load().then(function (res) {
+    D = res.data;
+    if (!D || !D.items) throw "This form is closed now. / यह form अभी बंद है।";
+    document.getElementById("title").textContent = "📋 " + D.kn + " count";
+    DRAFT = "eleven-count-draft-" + D.k + "-" + D.day;
+    var saved = null; try { saved = JSON.parse(localStorage.getItem(DRAFT) || "null"); } catch (e) {}
+    D.items.forEach(function (it) {
+      var v = saved && saved[it.id];
+      q[it.id] = typeof v === "number" && v >= 0 ? v : null;
+    });
+    var sub = "Day " + EF.dayLabel(D.day, "");
+    if (D.done) {
+      var t = new Date(D.done.at);
+      sub += " · already counted at " + t.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }) +
+             (D.done.by ? " (" + D.done.by + ")" : "") + ": send again only to correct it";
+    }
+    document.getElementById("sub").textContent = sub;
+    draw();
+  }).catch(function (e) {
+    document.getElementById("sub").textContent = "";
+    EF.notice(typeof e === "string" ? e : "Something went wrong. Close and open again. / कुछ गड़बड़ हुई, फिर खोलें।");
+  });
+})();
+</script>
+</body>
+</html>

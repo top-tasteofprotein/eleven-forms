@@ -14,7 +14,8 @@
   var start = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) ||
               new URLSearchParams(location.search).get("tgWebAppStartParam") || "";
   var target = FORMS[start] || (/^acc_[A-Za-z0-9]+$/.test(start) ? "accept/?f=acc" : "") ||
-               (/^send_d[0-9]+$/.test(start) ? "send/?f=send" : "");
+               (/^send_d[0-9]+$/.test(start) ? "send/?f=send" : "") ||
+               (/^cnt_(HSR|BEL)$/.test(start) ? "count/?f=cnt" : "");
   if (target) { location.replace(target + "&s=" + encodeURIComponent(start) + location.hash); return; }
   if (start) document.getElementById("msg").textContent =
     "This form is not known. Please ask the founder. / यह form पता नहीं है, founder से पूछें।";
