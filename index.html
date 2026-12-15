@@ -1,4 +1,20 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Eleven forms</title></head>
-<body style="font-family: sans-serif; padding: 24px">Eleven's forms open from the Eleven bot in Telegram.</body></html>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Eleven forms</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script></head>
+<body style="font-family: sans-serif; padding: 24px">
+<p id="msg">Eleven's forms open from the Eleven bot in Telegram.</p>
+<script>
+// The in-group app (t.me/<bot>/forms?startapp=<start>) opens here; the start word picks the form. Telegram's signed
+// data rides in the address after "#", so it is kept on the way.
+(function () {
+  "use strict";
+  var FORMS = { eb: "eb-confirm/?m=live", ebtest: "eb-confirm/?m=test" };
+  var tg = window.Telegram && window.Telegram.WebApp;
+  var start = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) ||
+              new URLSearchParams(location.search).get("tgWebAppStartParam") || "";
+  if (FORMS[start]) { location.replace(FORMS[start] + "&s=" + encodeURIComponent(start) + location.hash); return; }
+  if (start) document.getElementById("msg").textContent =
+    "This form is not known. Please ask the founder. / यह form पता नहीं है, founder से पूछें।";
+})();
+</script></body></html>

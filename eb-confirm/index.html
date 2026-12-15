@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>EB questions</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="../config.js"></script>
 <style>
   :root {
     --bg: var(--tg-theme-bg-color, #ffffff);
@@ -65,7 +66,12 @@
   var tg = window.Telegram && window.Telegram.WebApp;
   var IN_TG = !!(tg && tg.platform && tg.platform !== "unknown");   // "unknown" = a plain browser, not Telegram
   var params = new URLSearchParams(location.search);
-  var MODE = params.get("m") === "test" ? "test" : "live";
+  // Opened right inside the group (the in-group app, with a start word and Telegram's signed data): answers go to
+  // Eleven's forms inbox. Opened from the bot's private chat: they go back through Telegram (sendData).
+  var START = (IN_TG && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "";
+  var IN_GROUP = !!(START && tg.initData);
+  var INBOX = (window.ELEVEN && window.ELEVEN.INBOX) || "";
+  var MODE = IN_GROUP ? (START === "ebtest" ? "test" : "live") : (params.get("m") === "test" ? "test" : "live");
   var DRAFT_KEY = "eleven-ebq-draft-" + MODE;
   var MAX_BYTES = 4096;
   var questions = [], version = "", state = {};
@@ -280,6 +286,7 @@
       notice("Nothing to send yet. / अभी भेजने को कुछ नहीं है।");
       return;
     }
+    if (IN_GROUP) { sendToInbox(); return; }
     if (!IN_TG || !tg.sendData) {
       notice("Open this form from the Eleven bot in Telegram. / यह form Telegram में Eleven bot से खोलें।");
       return;
@@ -290,6 +297,45 @@
       notice("Could not send from here. Open the form with the 'Open form' button in the bot's chat. / " +
              "यहाँ से नहीं भेज सकते। Bot की chat में 'Open form' button से खोलें।");
     }
+  }
+
+  var WHY = {
+    not_yours: "This form is for EB Team only. / यह form सिर्फ EB Team के लिए है।",
+    off: "This form is closed now. / यह form अभी बंद है।",
+    too_old: "Please close the form and open it again from the group. / Form बंद करके group से फिर खोलें।",
+    not_ready: "The form is not ready yet. Try again in a minute. / Form अभी तैयार नहीं है, 1 मिनट बाद फिर भेजें।",
+  };
+  var sending = false;
+
+  function sendToInbox() {
+    if (sending) return;
+    if (!INBOX) { notice(WHY.not_ready); return; }
+    sending = true;
+    if (tg.MainButton) tg.MainButton.showProgress(false);
+    fetch(INBOX.replace(/\/$/, "") + "/send", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ init: tg.initData, data: payload() }),
+    }).then(function (r) {
+      return r.json().catch(function () { return { ok: false }; });
+    }).then(function (res) {
+      if (res && res.ok) {
+        try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+        if (tg.MainButton) { tg.MainButton.hideProgress(); tg.MainButton.hide(); }
+        document.getElementById("form").innerHTML = "";
+        document.getElementById("send").style.display = "none";
+        notice("Sent. Thank you! / भेज दिया। धन्यवाद!");
+        if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+        setTimeout(function () { tg.close(); }, 1800);
+        return;
+      }
+      throw (res && WHY[res.why]) || "Not sent. Please press Send again. / नहीं गया, Send फिर दबाएँ।";
+    }).catch(function (e) {
+      notice(typeof e === "string" ? e : "Not sent: check the internet and press Send again. / " +
+             "नहीं गया: internet देखें और Send फिर दबाएँ।");
+    }).then(function () {
+      sending = false;
+      if (tg.MainButton) tg.MainButton.hideProgress();
+    });
   }
 
   function build() {
