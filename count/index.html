@@ -216,6 +216,11 @@ Press 💾 Save to finish later.<br>
     if (saving) return;
     saving = true;
     var s = snapshot(), b = document.getElementById("save");
+    if (!Object.keys(s.l).length && !s.x.length) {
+      saving = false;
+      EF.notice("Nothing filled yet, so nothing to save. / अभी कुछ भरा नहीं, save करने को कुछ नहीं।");
+      return;
+    }
     b.textContent = "Saving… / Save हो रहा है…";
     post({ f: "cntd", v: 1, k: D.k, l: s.l, x: s.x }).then(function (res) {
       if (!res || !res.ok) throw 0;
@@ -242,7 +247,11 @@ Press 💾 Save to finish later.<br>
     }
     if (badx.length) { tab = "pack"; draw(); EF.notice("Give a number for each added item. / जोड़े गए item का number भरें।"); return; }
     var s = snapshot();
-    EF.send({ f: "cnt", v: 1, k: D.k, day: D.day, l: s.l, x: s.x }, function () { try { localStorage.removeItem(LOCAL); } catch (e) {} });
+    EF.send({ f: "cnt", v: 1, k: D.k, day: D.day, l: s.l, x: s.x }, function () {
+      // Keep what was just sent on this phone: opened again before the bot has it (up to ~30 s), the form shows it.
+      try { localStorage.removeItem(LOCAL);
+            localStorage.setItem(LOCAL + "-sent", JSON.stringify({ at: new Date().toISOString(), by: "you", l: s.l, x: s.x })); } catch (e) {}
+    });
   }
   window.addEventListener("beforeunload", function () { if (dirty) keepLocal(); });
 
@@ -253,8 +262,11 @@ Press 💾 Save to finish later.<br>
     document.getElementById("save").onclick = save;
     LOCAL = "eleven-count-" + D.k + (D.test ? "-test" : "");
     var local = null; try { local = JSON.parse(localStorage.getItem(LOCAL) || "null"); } catch (e) {}
+    var sent = null; try { sent = JSON.parse(localStorage.getItem(LOCAL + "-sent") || "null"); } catch (e) {}
+    if (sent && sent.at && (!D.last || sent.at > D.last.at)) D.last = sent;      // just sent here; the bot catches up
     var lastAt = D.last ? D.last.at : "";
-    var drafts = [D.draft, local].filter(function (d) { return d && d.at && d.at > lastAt; })
+    function some(d) { return d && ((d.l && Object.keys(d.l).length) || (d.x && d.x.length)); }
+    var drafts = [D.draft, local].filter(function (d) { return d && d.at && d.at > lastAt && some(d); })
                                   .sort(function (a, b) { return a.at < b.at ? 1 : -1; });
     var start = drafts[0] || D.last, banner = document.getElementById("banner");
     D.items.forEach(function (it) { var v = start && start.l ? start.l[it.id] : null; q[it.id] = typeof v === "number" ? v : null; });
