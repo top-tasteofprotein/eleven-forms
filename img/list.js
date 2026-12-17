@@ -1,2 +1,26 @@
-// Item photos for the forms: item id -> file in this folder (small JPEGs). An item with no photo shows an icon.
-window.EF_IMG = {};
+// Item photos for the forms: item id -> file in this folder (200 px JPEGs, from Eleven's physical menu,
+// 17 Dec 2026). An item with no photo shows an icon. Fillings, the empty shell and the 600 g cakes have none yet.
+window.EF_IMG = {
+  "a-year-older-hotter": "a-year-older-hotter.jpg",
+  "basque-cheesecake": "basque-cheesecake.jpg",
+  "black-bow-cake": "black-bow-cake.jpg",
+  "chocolate-bark": "chocolate-bark.jpg",
+  "chocolate-buttercream-cake-slice": "chocolate-buttercream-cake-slice.jpg",
+  "classic-brownie": "classic-brownie.jpg",
+  "classic-mini-cheesecake": "classic-mini-cheesecake.jpg",
+  "classic-tiramisu": "classic-tiramisu.jpg",
+  "dry-fruit-chocolate-bark": "dry-fruit-chocolate-bark.jpg",
+  "korean-twisted-donut": "korean-twisted-donut.jpg",
+  "lemon-blueberry-vanilla-layered-cake": "lemon-blueberry-vanilla-layered-cake.jpg",
+  "mini-tres-leches": "mini-tres-leches.jpg",
+  "nutella-brownie": "nutella-brownie.jpg",
+  "old-school-chocolate-bento-cake": "old-school-chocolate-bento-cake.jpg",
+  "panda-bento-cake": "panda-bento-cake.jpg",
+  "party-cap-bento-cake": "party-cap-bento-cake.jpg",
+  "pink-bow-bento-cake": "pink-bow-bento-cake.jpg",
+  "pista-kunafa-layered-cake": "pista-kunafa-layered-cake.jpg",
+  "pista-kunafa-tiramisu": "pista-kunafa-tiramisu.jpg",
+  "red-bow-cake": "red-bow-cake.jpg",
+  "red-hearts-cake": "red-hearts-cake.jpg",
+  "viral-london-cake": "viral-london-cake.jpg"
+};
