@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Stock now</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="../config.js"></script>
+<link rel="stylesheet" href="../common.css">
+<script src="../common.js"></script>
+<script src="../img/list.js"></script>
+<style>
+  /* A light page, like the count (founder, 17 Dec 2026). Read only: nothing is sent from here. */
+  :root { --bg: #ffffff; --bg2: #f3f4f6; --text: #111827; --hint: #6b7280; --link: #2563eb;
+          --btn: #2563eb; --btn-text: #ffffff; --ok: #15803d; --warn: #b45309; color-scheme: light; }
+  body { background: var(--bg2); color: var(--text); }
+  header { background: var(--bg); border-bottom: 1px solid #e5e7eb; padding-bottom: 10px; }
+  .tabs { position: sticky; top: 0; z-index: 2; background: var(--bg2); padding: 8px 0; margin: 0 12px; display: flex; gap: 8px; }
+  .kit { display: flex; gap: 8px; margin: 6px 12px 0; }
+  .kit .chip { flex: 1; text-align: center; font-weight: 600; }
+  .asof { margin: 8px 12px 0; font-size: 13px; color: var(--hint); }
+  .asof.bad { color: #b45309; }
+  .cat { margin: 16px 12px 6px; border-bottom: 2px solid #d1d5db; padding-bottom: 4px; font-weight: 700; font-size: 16px; }
+  .cat .hi { font-weight: 400; color: var(--hint); font-size: 13px; margin-left: 6px; }
+  .row { display: flex; gap: 10px; align-items: center; margin: 6px 12px; padding: 9px 12px; background: var(--bg);
+         border: 1px solid #e5e7eb; border-radius: 12px; }
+  .row.zero { opacity: .55; }
+  .pic { width: 44px; height: 44px; border-radius: 9px; object-fit: cover; flex: none; background: #f3f4f6;
+         display: flex; align-items: center; justify-content: center; font-size: 22px; }
+  .body { flex: 1; min-width: 0; }
+  .name { font-size: 15px; }
+  .n { font-size: 22px; font-weight: 700; min-width: 44px; text-align: right; }
+  .by { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+  .by span { font-size: 12.5px; border-radius: 10px; padding: 2px 8px; background: #eef2ff; color: #1e3a8a; }
+  .by span.today { background: #fee2e2; color: #991b1b; font-weight: 600; }
+  .by span.nodate { background: #f3f4f6; color: var(--hint); }
+  .note { font-size: 12.5px; margin-top: 3px; }
+  .note.throw { color: #991b1b; }
+  .note.neg { color: #b45309; }
+  .note.in { color: #15803d; }
+  .more { display: block; width: calc(100% - 24px); margin: 10px 12px; padding: 10px; border-radius: 10px;
+          border: 1.5px dashed #9ca3af; background: #fff; color: var(--hint); font: inherit; }
+  .day { margin: 16px 12px 6px; font-weight: 700; font-size: 16px; border-bottom: 2px solid #d1d5db; padding-bottom: 4px; }
+  .card { background: var(--bg); margin: 6px 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid #e5e7eb; }
+  .card .head { font-weight: 600; }
+  .card .wait { color: #b45309; }
+  .card .ok { color: #15803d; }
+  .card ul { margin: 6px 0 0; padding-left: 18px; }
+  .card li { margin: 2px 0; }
+  .why { color: var(--hint); font-size: 13px; }
+  .week { background: #fff7ed; border-color: #fed7aa; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">📊 Stock now</h1>
+  <div class="sub" id="sub">Loading… / लोड हो रहा है…</div>
+</header>
+<div class="notice" id="notice"></div>
+<div class="tabs" id="tabs"></div>
+<div class="kit" id="kit"></div>
+<div class="asof" id="asof"></div>
+<main id="form"></main>
+<button id="send" type="button"></button>
+<div class="foot" id="foot"></div>
+<script>
+// EBI-3 (founder, 17 Dec 2026): the pinned "📊 Stock now" and "🗑️ Wastage", one page with two tabs. What it shows
+// comes from the bot (Petpooja's stock as of its last read, deliveries since, use-by days; the morning cards).
+// Read only: nothing is sent from this page.
+(function () {
+  "use strict";
+  var EF = window.EF, el = EF.el, tg = EF.tg, IMG = window.EF_IMG || {};
+  var D = null, tab = "stock", kit = "HSR", all = false, ITEM = {};
+  var SECTIONS = [["filling", "Fillings (tubs)", "फिलिंग (tub)"], ["slice", "Slices", "स्लाइस"], ["bento", "Bento cakes", "बेंटो केक"],
+                  ["600g", "600 g cakes", "600 g केक"], ["berliner", "Berliner & donut", "बर्लिनर और डोनट"],
+                  ["other", "Brownies & barks", "ब्राउनी और बार्क"], ["packaging", "Packaging", "पैकेजिंग"]];
+  var KIND = { expired: "past use-by", opened: "opened tub, 5 days", gelato: "into gelato", back: "back to EB", extra: "also thrown" };
+  var WHY = { sold: "sold before close", dropped: "dropped", smell: "smell / looked bad", complaint: "customer complaint", other: "other" };
+  var ICON = { "carry-bag": "🛍️", "cake-box": "📦", "candle": "🕯️", "spoon": "🥄", "wooden-cake-knife": "🔪",
+               "tissue": "🧻", "butter-paper": "📄", "kot-roll": "🧾", "colour-piping-bag": "🎨" };
+  try { if (tg && tg.setHeaderColor) tg.setHeaderColor("#ffffff"); if (tg && tg.setBackgroundColor) tg.setBackgroundColor("#f3f4f6"); } catch (e) {}
+
+  function num(q) { return String(Math.round(q * 100) / 100); }
+  function qty(q, u) { return num(q) + (u === "tub" ? (q > 1 ? " tubs" : " tub") : u === "packet" ? " pkt" : u === "roll" ? " roll" : ""); }
+  function dayName(iso, today) {
+    if (!iso) return "no date / तारीख नहीं";
+    if (iso === today) return "today / आज";
+    var d = new Date(iso + "T00:00:00Z"), M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    if (today && (d - new Date(today + "T00:00:00Z")) / 864e5 > 25) return d.getUTCDate() + " " + M[d.getUTCMonth()] + " " + d.getUTCFullYear();
+    return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()] + " " + d.getUTCDate();
+  }
+  function pic(id, g) {
+    if (IMG[id]) { var im = el("img", "pic"); im.src = "../img/" + IMG[id]; im.alt = ""; im.loading = "lazy";
+                   im.onerror = function () { im.replaceWith(el("div", "pic", ICON[id] || "🍰")); }; return im; }
+    return el("div", "pic", ICON[id] || (g === "filling" ? "🥣" : "🍰"));
+  }
+  function chips() {
+    var t = document.getElementById("tabs"); t.innerHTML = "";
+    [["stock", "📊 Stock now"], ["waste", "🗑️ Wastage"]].forEach(function (x) {
+      var b = el("div", "tab" + (tab === x[0] ? " on" : ""), x[1]);
+      b.onclick = function () { tab = x[0]; draw(); window.scrollTo(0, 0); };
+      t.appendChild(b);
+    });
+    var k = document.getElementById("kit"); k.innerHTML = "";
+    ["HSR", "BEL"].forEach(function (x) {
+      var b = el("button", "chip" + (kit === x ? " on" : ""), x === "BEL" ? "Bellandur" : "HSR"); b.type = "button";
+      b.onclick = function () { kit = x; draw(); };
+      k.appendChild(b);
+    });
+  }
+  function drawStock(main) {
+    var K = D.view.k[kit] || { rows: [] }, today = D.view.today;
+    var a = document.getElementById("asof");
+    a.className = "asof" + (K.ok ? "" : " bad");
+    a.textContent = K.pp_at ? "As of Petpooja " + K.pp_at + (K.in_at ? " · last delivery " + K.in_at : "") +
+                              ". Sales after that are not taken off yet. / Petpooja " + K.pp_at + " के हिसाब से।"
+                            : "Petpooja not read yet. / Petpooja अभी पढ़ा नहीं गया।";
+    var by = {}; K.rows.forEach(function (r) { by[r.i] = r; });
+    var hidden = 0;
+    SECTIONS.forEach(function (s) {
+      var its = D.items.filter(function (it) { return it.g === s[0] && by[it.id]; });
+      var show = its.filter(function (it) { var r = by[it.id]; return all || r.n > 0 || r.t || r.neg != null; });
+      hidden += its.length - show.length;
+      if (!show.length) return;
+      var h = el("div", "cat", s[1]); h.appendChild(el("span", "hi", s[2])); main.appendChild(h);
+      show.forEach(function (it) {
+        var r = by[it.id], row = el("div", "row" + (r.n > 0 ? "" : " zero"));
+        row.appendChild(pic(it.id, it.g));
+        var b = el("div", "body"); b.appendChild(el("div", "name", it.n));
+        if (r.b && r.b.length) {
+          var c = el("div", "by");
+          r.b.forEach(function (x) {
+            var cls = !x[0] ? "nodate" : (x[0] <= today ? "today" : "");
+            c.appendChild(el("span", cls, qty(x[1], it.u) + (x[0] ? " · by " : " · ") + dayName(x[0], today) + (cls === "today" ? " 🔴" : "")));
+          });
+          b.appendChild(c);
+        }
+        if (r.o) b.appendChild(el("div", "note", "Open tub: opened " + dayName(r.o.on, today) + ", use by " + dayName(r.o.use_by, today) + " / खुला tub"));
+        if (r.t) b.appendChild(el("div", "note throw", qty(r.t, it.u) + " past use-by, for the morning card / सुबह फेंकना है"));
+        if (r.in) b.appendChild(el("div", "note in", "Includes " + qty(r.in, it.u) + " received, not in Petpooja yet"));
+        if (r.neg != null) b.appendChild(el("div", "note neg", "Petpooja shows " + num(r.neg) + ": a count is needed / count ज़रूरी"));
+        row.appendChild(b);
+        row.appendChild(el("div", "n", num(r.n)));
+        main.appendChild(row);
+      });
+    });
+    if (hidden || all) {
+      var m = el("button", "more", all ? "Hide items with none / जो नहीं है वो छुपाएँ" : "Show " + hidden + " items with none / जो नहीं है वो भी दिखाएँ");
+      m.type = "button"; m.onclick = function () { all = !all; draw(); };
+      main.appendChild(m);
+    }
+    document.getElementById("foot").innerHTML = "Number now = Petpooja (sales already taken off by recipe) + deliveries " +
+      "accepted since − pieces past use-by waiting for the morning card. Red = sell today.<br>" +
+      "अभी का number = Petpooja + बाद में आया माल − जो फेंकना है। लाल = आज बेचें।";
+  }
+  function line(l) {
+    // l = [item, thrown, kind, why, listed]
+    var it = ITEM[l[0]] || { n: l[0], u: "piece" };
+    var li = el("li", "", it.n + " " + qty(l[1], it.u));
+    var w = l[2] === "extra" ? (WHY[l[3]] || l[3]) : KIND[l[2]];
+    if (l[2] !== "extra" && l[4] != null && Math.abs(l[1] - l[4]) > 1e-9) w += "; listed " + num(l[4]) + (WHY[l[3]] ? ": " + WHY[l[3]] : "");
+    li.appendChild(el("span", "why", " · " + w));
+    return li;
+  }
+  function shift(iso, n) { var d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function drawWaste(main) {
+    var a = document.getElementById("asof"); a.className = "asof";
+    a.textContent = "What the morning card asked to take off the shelf, and what the team threw. / सुबह के card पर क्या फेंका।";
+    var W = D.waste || { days: [] }, days = W.days || [], week = {};
+    days.forEach(function (d) {
+      var r = d[1][kit]; if (!r) return;
+      r.l.forEach(function (l) { var k = l[0] + "|" + (l[2] === "gelato" || l[2] === "back" ? l[2] : "thrown"); week[k] = (week[k] || 0) + l[1]; });
+    });
+    var keys = Object.keys(week).filter(function (k) { return week[k] > 0; });
+    if (keys.length) {
+      var c = el("div", "card week"); c.appendChild(el("div", "head", "Last 7 days / पिछले 7 दिन"));
+      var ul = el("ul");
+      keys.sort().forEach(function (k) { var p = k.split("|"), it = ITEM[p[0]] || { n: p[0] };
+        ul.appendChild(el("li", "", it.n + " " + qty(week[k], it.u) + (p[1] === "thrown" ? " thrown" : " · " + KIND[p[1]]))); });
+      c.appendChild(ul); main.appendChild(c);
+    }
+    var any = false;
+    days.forEach(function (d) {
+      var r = d[1][kit]; if (!r) return;
+      any = true;
+      var label = d[0] === W.today ? "Today / आज · " : d[0] === shift(W.today, -1) ? "Yesterday / कल · " : "";
+      main.appendChild(el("div", "day", label + dayName(d[0], "")));
+      var c = el("div", "card");
+      if (r.s === "none") c.appendChild(el("div", "head ok", "Nothing past its use-by ✓ / कुछ फेंकना नहीं था"));
+      else if (r.s === "open") c.appendChild(el("div", "head wait", "⏳ Waiting for the kitchen to tap / kitchen के tap का इंतज़ार"));
+      else if (r.s === "confirmed") c.appendChild(el("div", "head ok", "✅ Thrown " + (r.at || "") + (r.by ? " · " + r.by : "")));
+      else c.appendChild(el("div", "head wait", "Card not sent / card नहीं गया"));
+      if (r.l.length) { var ul = el("ul"); r.l.forEach(function (l) { ul.appendChild(line(l)); }); c.appendChild(ul); }
+      main.appendChild(c);
+    });
+    if (!any) main.appendChild(el("div", "card", "No morning cards yet. / अभी कोई card नहीं।"));
+    document.getElementById("foot").textContent = "";
+  }
+  function draw() {
+    chips();
+    document.getElementById("title").textContent = tab === "stock" ? "📊 Stock now" : "🗑️ Wastage";
+    document.getElementById("sub").textContent = (kit === "BEL" ? "Bellandur" : "HSR") + (tab === "stock" ? " · अभी का stock" : " · फेंका गया");
+    var main = document.getElementById("form"); main.innerHTML = "";
+    if (tab === "stock") drawStock(main); else drawWaste(main);
+  }
+  EF.load().then(function (res) {
+    D = res.data;
+    if (!D || !D.view) throw "This view is not ready yet. Try again in a minute. / अभी तैयार नहीं, 1 मिनट बाद खोलें।";
+    D.items.forEach(function (it) { ITEM[it.id] = it; });
+    tab = D.tab === "waste" ? "waste" : "stock";
+    EF.mainButton("", false);
+    draw();
+  }).catch(function (e) {
+    document.getElementById("sub").textContent = "";
+    EF.notice(typeof e === "string" ? e : "Could not open. Please try again. / नहीं खुला, फिर कोशिश करें।");
+  });
+})();
+</script>
+</body>
+</html>

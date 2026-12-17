@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Morning wastage</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="../config.js"></script>
+<link rel="stylesheet" href="../common.css">
+<script src="../common.js"></script>
+<script src="../img/list.js"></script>
+<style>
+  :root { --bg: #ffffff; --bg2: #f3f4f6; --text: #111827; --hint: #6b7280; --link: #2563eb;
+          --btn: #2563eb; --btn-text: #ffffff; --ok: #15803d; --warn: #b45309; color-scheme: light; }
+  body { background: var(--bg2); color: var(--text); }
+  header { background: var(--bg); border-bottom: 1px solid #e5e7eb; padding-bottom: 10px; }
+  .cat { margin: 16px 12px 6px; border-bottom: 2px solid #d1d5db; padding-bottom: 4px; font-weight: 700; font-size: 16px; }
+  .line { margin: 6px 12px; padding: 10px 12px; background: var(--bg); border: 1px solid #e5e7eb; border-left: 4px solid var(--ok);
+          border-radius: 12px; }
+  .line.changed { border-left-color: #d97706; background: #fffbeb; }
+  .line.need { border-left-color: #dc2626; }
+  .top { display: flex; gap: 10px; align-items: center; }
+  .pic { width: 44px; height: 44px; border-radius: 9px; object-fit: cover; flex: none; background: #f3f4f6;
+         display: flex; align-items: center; justify-content: center; font-size: 22px; }
+  .name { font-weight: 600; }
+  .kind { color: var(--hint); font-size: 13px; }
+  .lrow { margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .red { color: #dc2626; font-size: 13px; margin-top: 4px; }
+  .addbtn { display: block; width: calc(100% - 24px); margin: 8px 12px; padding: 12px; border-radius: 10px;
+            border: 1.5px dashed #2563eb; background: #fff; color: #2563eb; font: inherit; font-weight: 600; }
+  .rm { background: none; border: 0; color: #dc2626; font: inherit; font-size: 14px; padding: 0; margin-top: 6px; }
+  .line select { width: 100%; font: inherit; padding: 7px 8px; border: 1.5px solid #9ca3af; border-radius: 8px; background: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">🗑️ Before you open</h1>
+  <div class="sub" id="sub">Loading… / लोड हो रहा है…</div>
+</header>
+<div class="test" id="test">TEST: this card only reaches the founders. / TEST: यह सिर्फ़ founders तक जाता है।</div>
+<div class="notice" id="notice"></div>
+<main id="form"></main>
+<button id="send" type="button"></button>
+<div class="foot">Threw it as listed: keep ✅. A different number: tap ✏️, write what you really threw and why.
+Something else thrown (dropped, smell, complaint)? Add it at the end.<br>
+जैसा लिखा है वैसा फेंका तो ✅ रहने दें। अलग number हो तो ✏️ दबाकर सही number और वजह लिखें। कुछ और फेंका (गिरा, बदबू,
+शिकायत)? नीचे जोड़ें।</div>
+<script>
+// EBI-3 (founder, 17 Dec 2026: "asking if they actually discarded"): the morning card, item by item. Sends
+// {f: "wst", v: 1, l: [{i, k, q, w}], x: [{i, q, w}]} to the bot through the forms inbox.
+(function () {
+  "use strict";
+  var EF = window.EF, el = EF.el, tg = EF.tg, IMG = window.EF_IMG || {};
+  var D = null, st = [], extra = [], tried = false;
+  try { if (tg && tg.setHeaderColor) tg.setHeaderColor("#ffffff"); if (tg && tg.setBackgroundColor) tg.setBackgroundColor("#f3f4f6"); } catch (e) {}
+
+  function unitWord(u, q) { return u === "tub" ? (q > 1 ? "tubs" : "tub") : u === "packet" ? "pkt" : u === "roll" ? "roll" : ""; }
+  function okq(v, u) {
+    if (v == null || v === "" || isNaN(Number(v))) return false;
+    var n = Number(v); if (n < 0 || n > 999) return false;
+    return u === "tub" ? Math.abs(n * 100 - Math.round(n * 100)) < 1e-6 : n === Math.floor(n);
+  }
+  function pic(id) {
+    if (IMG[id]) { var im = el("img", "pic"); im.src = "../img/" + IMG[id]; im.alt = ""; return im; }
+    return el("div", "pic", "🍰");
+  }
+  function reasonChips(cur, set) {
+    var c = el("div", "chips");
+    D.reasons.forEach(function (r) {
+      var b = el("button", "chip" + (cur === r[0] ? " on" : ""), r[1] + " / " + r[2]); b.type = "button";
+      b.onclick = function () { set(r[0]); draw(); };
+      c.appendChild(b);
+    });
+    return c;
+  }
+  function lineCard(ln, i) {
+    var s = st[i], need = tried && !s.same && (!okq(s.q, ln.u) || !s.w);
+    var c = el("div", "line" + (s.same ? "" : " changed") + (need ? " need" : ""));
+    var top = el("div", "top"); top.appendChild(pic(ln.i));
+    var b = el("div"); b.appendChild(el("div", "name", ln.n));
+    b.appendChild(el("div", "kind", ln.kl + " · listed " + ln.q + (unitWord(ln.u, ln.q) ? " " + unitWord(ln.u, ln.q) : "")));
+    top.appendChild(b); c.appendChild(top);
+    var ch = el("div", "chips");
+    var yes = el("button", "chip" + (s.same ? " on" : ""), "✅ Threw " + ln.q + " / " + ln.q + " फेंका"); yes.type = "button";
+    yes.onclick = function () { s.same = true; draw(); };
+    var no = el("button", "chip" + (s.same ? "" : " on"), "✏️ Different / अलग"); no.type = "button";
+    no.onclick = function () { s.same = false; if (s.q == null) s.q = ln.q; draw(); };
+    ch.appendChild(yes); ch.appendChild(no); c.appendChild(ch);
+    if (!s.same) {
+      var r = el("div", "lrow");
+      r.appendChild(el("span", "kind", "Really thrown / सच में फेंका:"));
+      r.appendChild(EF.qtyBox(s.q, ln.u === "tub", function (v) { s.q = v; }));
+      c.appendChild(r);
+      c.appendChild(el("div", "kind", "Why? / क्यों?"));
+      c.appendChild(reasonChips(s.w, function (w) { s.w = w; }));
+      if (need) c.appendChild(el("div", "red", "A number and a reason, please. / number और वजह भरें।"));
+    }
+    return c;
+  }
+  function extraCard(x, i) {
+    var need = tried && (!x.i || !x.q || !x.w);
+    var c = el("div", "line changed" + (need ? " need" : "")), sel = el("select");
+    sel.appendChild(new Option("Pick the item / item चुनें", ""));
+    D.items.forEach(function (it) { var o = new Option(it.n, it.i); if (it.i === x.i) o.selected = true; sel.appendChild(o); });
+    sel.onchange = function () { x.i = sel.value; draw(); };
+    c.appendChild(sel);
+    var r = el("div", "lrow"), u = (D.items.filter(function (it) { return it.i === x.i; })[0] || {}).u;
+    r.appendChild(el("span", "kind", "Thrown / फेंका:"));
+    r.appendChild(EF.qtyBox(x.q, u === "tub", function (v) { x.q = v; }));
+    c.appendChild(r);
+    c.appendChild(reasonChips(x.w, function (w) { x.w = w; }));
+    if (need) c.appendChild(el("div", "red", "Item, number and reason, please. / item, number और वजह भरें।"));
+    var rm = el("button", "rm", "Remove / हटाएँ"); rm.type = "button";
+    rm.onclick = function () { extra.splice(i, 1); draw(); };
+    c.appendChild(rm);
+    return c;
+  }
+  function draw() {
+    var main = document.getElementById("form"); main.innerHTML = "";
+    main.appendChild(el("div", "cat", "Take off the shelf / shelf से हटाएँ"));
+    D.lines.forEach(function (ln, i) { main.appendChild(lineCard(ln, i)); });
+    if (extra.length) main.appendChild(el("div", "cat", "Also thrown / और फेंका"));
+    extra.forEach(function (x, i) { main.appendChild(extraCard(x, i)); });
+    var add = el("button", "addbtn", "+ Something else thrown / कुछ और फेंका"); add.type = "button";
+    add.onclick = function () { extra.push({ i: "", q: null, w: "" }); draw(); };
+    main.appendChild(add);
+    EF.mainButton("Send / भेजें", true, send);
+  }
+  function send() {
+    tried = true;
+    var bad = false;
+    var l = D.lines.map(function (ln, i) {
+      var s = st[i];
+      if (s.same) return { i: ln.i, k: ln.k, q: ln.q };
+      if (!okq(s.q, ln.u) || !s.w) bad = true;
+      return { i: ln.i, k: ln.k, q: Number(s.q), w: s.w };
+    });
+    var x = extra.filter(function (e) { return e.i || e.q || e.w; });
+    x.forEach(function (e) { if (!e.i || !e.q || !e.w) bad = true; });
+    if (bad) { draw(); EF.notice("Please fill the red lines. / लाल वाली lines भरें।"); return; }
+    EF.send({ f: "wst", v: 1, l: l, x: x.map(function (e) { return { i: e.i, q: Number(e.q), w: e.w }; }) });
+  }
+  EF.load().then(function (res) {
+    D = res.data;
+    if (!D || !D.lines) throw "This card is closed. / यह card बंद है।";
+    document.getElementById("title").textContent = "🗑️ " + D.kn + " · before you open";
+    var d = new Date(D.day + "T00:00:00Z");
+    document.getElementById("sub").textContent = "Morning card, " + ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getUTCDay()] +
+      " " + d.getUTCDate() + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()] + " / सुबह का card";
+    if (D.test) document.getElementById("test").style.display = "block";
+    st = D.lines.map(function () { return { same: true, q: null, w: "" }; });
+    draw();
+  }).catch(function (e) {
+    document.getElementById("sub").textContent = "";
+    EF.notice(typeof e === "string" ? e : "Could not open. Please try again. / नहीं खुला, फिर कोशिश करें।");
+  });
+})();
+</script>
+</body>
+</html>
