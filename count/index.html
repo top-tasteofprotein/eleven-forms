@@ -9,127 +9,265 @@
 <script src="../config.js"></script>
 <link rel="stylesheet" href="../common.css">
 <script src="../common.js"></script>
+<script src="../img/list.js"></script>
+<style>
+  /* Founder, 17 Dec 2026: white / light background, not dark (this form always light, whatever the phone's theme). */
+  :root { --bg: #ffffff; --bg2: #f3f4f6; --text: #111827; --hint: #6b7280; --link: #2563eb;
+          --btn: #2563eb; --btn-text: #ffffff; --ok: #15803d; --warn: #b45309; color-scheme: light; }
+  body { background: var(--bg2); color: var(--text); }
+  header { background: var(--bg); border-bottom: 1px solid #e5e7eb; padding-bottom: 10px; }
+  h1 { font-size: 21px; }
+  .banner { margin: 10px 12px 0; padding: 10px 12px; border-radius: 10px; background: #eff6ff; color: #1e3a8a;
+            font-size: 14px; display: none; }
+  .banner.saved { background: #fefce8; color: #713f12; }
+  .tabs { position: sticky; top: 0; z-index: 2; background: var(--bg2); padding: 8px 0; margin: 0 12px; }
+  .cat { margin: 18px 12px 6px; display: flex; justify-content: space-between; align-items: baseline;
+         border-bottom: 2px solid #d1d5db; padding-bottom: 4px; }
+  .cat b { font-size: 17px; color: var(--text); }
+  .cat span { font-size: 13px; color: var(--hint); }
+  .cat .hi { display: block; font-size: 13px; color: var(--hint); font-weight: 400; }
+  .line { display: flex; gap: 10px; align-items: center; margin: 6px 12px; padding: 10px 12px;
+          border: 1px solid #e5e7eb; border-left: 4px solid #e5e7eb; }
+  .line.filled { border-left-color: var(--ok); }
+  .line.need { border-left-color: #dc2626; }
+  .pic { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; flex: none; background: #f3f4f6;
+         display: flex; align-items: center; justify-content: center; font-size: 26px; }
+  .body { flex: 1; min-width: 0; }
+  .lname { font-size: 16px; }
+  .unit { color: var(--hint); font-size: 13px; }
+  .qty input { background: #ffffff; border: 1.5px solid #9ca3af; font-size: 17px; width: 70px; }
+  .qty button { border-color: #9ca3af; color: var(--text); }
+  .red { color: #dc2626; font-size: 13px; }
+  .extra { margin: 6px 12px; padding: 10px 12px; background: var(--bg); border: 1px solid #e5e7eb; border-radius: 12px; }
+  .extra input[type=text] { width: 100%; font: inherit; padding: 8px 10px; border: 1.5px solid #9ca3af; border-radius: 8px;
+                            background: #fff; color: var(--text); }
+  .extra .lrow { margin-top: 8px; }
+  .extra select { font: inherit; padding: 7px 8px; border: 1.5px solid #9ca3af; border-radius: 8px; background: #fff; }
+  .addbtn { display: block; width: calc(100% - 24px); margin: 8px 12px; padding: 12px; border-radius: 10px;
+            border: 1.5px dashed #2563eb; background: #fff; color: #2563eb; font: inherit; font-weight: 600; }
+  .rm { background: none; border: 0; color: #dc2626; font: inherit; font-size: 14px; padding: 0; margin-top: 6px; }
+  .bar { position: sticky; bottom: 0; z-index: 3; background: var(--bg); border-top: 1px solid #e5e7eb; padding: 10px 12px;
+         display: flex; gap: 10px; align-items: center; }
+  .bar .fillc { flex: 1; font-size: 14px; color: var(--hint); }
+  .bar button { padding: 11px 16px; border-radius: 10px; border: 1.5px solid #2563eb; background: #fff; color: #2563eb;
+                font: inherit; font-weight: 600; }
+  #send { margin: 8px 12px 0; }
+</style>
 </head>
 <body>
 <header>
   <h1 id="title">📋 Stock count</h1>
   <div class="sub" id="sub">Loading… / लोड हो रहा है…</div>
 </header>
+<div class="banner" id="banner"></div>
 <div class="notice" id="notice"></div>
 <div class="tabs" id="tabs"></div>
 <main id="form"></main>
 <button id="send" type="button"></button>
-<div class="foot">Count what is really there. Fill every box: 0 if none. Fillings in tubs, a half tub = 0.5.<br>
-जो सच में है वही गिनें। हर box भरें: नहीं है तो 0। Filling tub में, आधा tub = 0.5।</div>
+<div class="foot">Count what is really there. Fill every box: 0 if none. Fillings in tubs, a half tub = 0.5.
+Press 💾 Save to finish later.<br>
+जो सच में है वही गिनें। हर box भरें: नहीं है तो 0। Filling tub में, आधा tub = 0.5। बाद में पूरा करना हो तो 💾 Save दबाएँ।</div>
+<div class="bar"><div class="fillc" id="fillc"></div><button type="button" id="save">💾 Save</button></div>
 <script>
-// The kitchen's stock count (EBI-1, founder 15 Dec 2026; design 13, section 4c): two tabs (Food: fridge first, then
-// outside the fridge; Packaging), every item of the kitchen, every box to fill (0 = none). A draft stays on the phone
-// until it is sent. Nothing here goes to Petpooja.
+// The kitchen's stock count (EBI-1; design 13, section 4c; the founder's feedback of 17 Dec 2026): a light page,
+// clear categories, every box filled (0 = none), 💾 Save to finish later (the saved list comes back when the form
+// opens again, on any phone), the last sent count shown with its date, items not in the list added at the end, a
+// photo per item when there is one. Nothing here goes to Petpooja.
 (function () {
   "use strict";
-  var EF = window.EF, el = EF.el;
-  var D = null, q = {}, tab = "food", DRAFT = "", tried = false;
-  var MAX_Q = 999;
+  var EF = window.EF, el = EF.el, tg = EF.tg;
+  var D = null, q = {}, extra = [], tab = "food", LOCAL = "", tried = false, dirty = false;
+  var MAX_Q = 999, IMG = window.EF_IMG || {};
+  var ICON = { "carry-bag": "🛍️", "cake-box": "📦", "candle": "🕯️", "spoon": "🥄", "wooden-cake-knife": "🔪",
+               "tissue": "🧻", "butter-paper": "📄", "kot-roll": "🧾", "colour-piping-bag": "🎨" };
+  try { if (tg && tg.setHeaderColor) tg.setHeaderColor("#ffffff"); if (tg && tg.setBackgroundColor) tg.setBackgroundColor("#f3f4f6"); } catch (e) {}
 
-  function digits(t) { return String(t || "").replace(/[०-९]/g, function (d) { return String("०१२३४५६७८९".indexOf(d)); }).trim(); }
+  function digits(t) { return String(t == null ? "" : t).replace(/[०-९]/g, function (d) { return String("०१२३४५६७८९".indexOf(d)); }).trim(); }
   function ok(v, half) {
     if (v === "" || v == null) return false;
     var n = Number(v), step = half ? 0.5 : 1;
     return !isNaN(n) && n >= 0 && n <= MAX_Q && Math.abs(n / step - Math.round(n / step)) < 1e-9;
   }
-  function save() { try { localStorage.setItem(DRAFT, JSON.stringify(q)); } catch (e) {} }
-  function tabOf(it) { return it.s === "pack" ? "pack" : "food"; }
+  function tabOf(it) { return it.s === "packaging" ? "pack" : "food"; }
   function filled(t) { return D.items.filter(function (it) { return (!t || tabOf(it) === t) && ok(q[it.id], it.h); }).length; }
   function total(t) { return D.items.filter(function (it) { return !t || tabOf(it) === t; }).length; }
+  function when(iso) {
+    var d = new Date(iso);
+    return d.toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+                                       hour12: false, timeZone: "Asia/Kolkata" });
+  }
+  function snapshot() {
+    var l = {}; D.items.forEach(function (it) { if (ok(q[it.id], it.h)) l[it.id] = Number(q[it.id]); });
+    var x = extra.filter(function (e) { return (e.n || "").trim().length >= 2 && ok(e.q, true); })
+                 .map(function (e) { return { n: e.n.trim(), q: Number(e.q), u: e.u }; });
+    return { l: l, x: x };
+  }
+  function keepLocal() {
+    dirty = true;
+    try { var s = snapshot(); s.at = new Date().toISOString(); localStorage.setItem(LOCAL, JSON.stringify(s)); } catch (e) {}
+  }
 
   // A number box with - and +; empty until someone fills it (empty is "not counted yet", never a quiet 0).
-  function box(it) {
+  function box(get, set, half) {
     var wrap = el("div", "qty"), minus = el("button", "", "−"), plus = el("button", "", "+"), inp = el("input");
     minus.type = plus.type = "button";
-    inp.type = "number"; inp.inputMode = it.h ? "decimal" : "numeric"; inp.min = "0"; inp.step = it.h ? "0.5" : "1";
-    inp.value = q[it.id] == null ? "" : String(q[it.id]);
-    var step = it.h ? 0.5 : 1;
-    function set(v) { v = Math.min(MAX_Q, Math.max(0, Math.round(v / step) * step)); inp.value = String(v); q[it.id] = v; changed(it); }
-    minus.onclick = function () { var n = Number(digits(inp.value)); set((isNaN(n) || inp.value === "" ? 0 : n) - step); };
-    plus.onclick = function () { var n = Number(digits(inp.value)); set((isNaN(n) || inp.value === "" ? 0 : n) + step); };
-    inp.oninput = function () { var t = digits(inp.value); q[it.id] = t === "" ? null : Number(t); changed(it); };
+    inp.type = "number"; inp.inputMode = half ? "decimal" : "numeric"; inp.min = "0"; inp.step = half ? "0.5" : "1";
+    inp.value = get() == null ? "" : String(get());
+    var step = half ? 0.5 : 1;
+    function put(v) { v = Math.min(MAX_Q, Math.max(0, Math.round(v / step) * step)); inp.value = String(v); set(v); }
+    function cur() { var n = Number(digits(inp.value)); return inp.value === "" || isNaN(n) ? 0 : n; }
+    minus.onclick = function () { put(cur() - step); };
+    plus.onclick = function () { put(inp.value === "" ? 0 : cur() + step); };
+    inp.oninput = function () { var t = digits(inp.value); set(t === "" ? null : Number(t)); };
     wrap.appendChild(minus); wrap.appendChild(inp); wrap.appendChild(plus);
     return wrap;
   }
-  function changed(it) { mark(it); save(); refresh(); }
   function mark(it) {
     var c = document.getElementById("l-" + it.id); if (!c) return;
-    var bad = q[it.id] != null && !ok(q[it.id], it.h), empty = q[it.id] == null;
+    var v = q[it.id], bad = v != null && !ok(v, it.h), empty = v == null;
     c.classList.toggle("need", bad || (tried && empty));
-    c.querySelector(".red").textContent = bad ? (it.h ? "Whole tubs or halves (0.5), up to 999. / पूरे tub या आधा (0.5)।" : "A whole number, up to 999. / पूरा number, 999 तक।")
+    c.classList.toggle("filled", ok(v, it.h));
+    c.querySelector(".red").textContent = bad ? (it.h ? "Whole tubs or halves (0.5). / पूरे tub या आधा (0.5)।" : "A whole number. / पूरा number।")
       : (tried && empty ? "Fill this: 0 if none. / भरें: नहीं है तो 0।" : "");
+  }
+  function pic(it) {
+    if (IMG[it.id]) { var im = el("img", "pic"); im.src = "../img/" + IMG[it.id]; im.alt = ""; im.loading = "lazy";
+                      im.onerror = function () { im.replaceWith(el("div", "pic", ICON[it.id] || "🍰")); }; return im; }
+    return el("div", "pic", ICON[it.id] || (it.s === "filling" ? "🥣" : "🍰"));
   }
   function lineCard(it) {
     var c = el("div", "line"); c.id = "l-" + it.id;
-    var w = D.units[it.u] || [it.u, it.u];
-    c.appendChild(el("div", "lname", it.n));
-    var row = el("div", "lrow");
-    row.appendChild(el("span", "lsub", w[0] + " / " + w[1]));
-    row.appendChild(box(it));
-    c.appendChild(row);
-    c.appendChild(el("div", "red"));
+    c.appendChild(pic(it));
+    var b = el("div", "body"), w = D.units[it.u] || [it.u, it.u];
+    b.appendChild(el("div", "lname", it.n));
+    b.appendChild(el("div", "unit", w[0] + " / " + w[1]));
+    b.appendChild(el("div", "red"));
+    c.appendChild(b);
+    c.appendChild(box(function () { return q[it.id]; }, function (v) { q[it.id] = v; mark(it); keepLocal(); refresh(); }, it.h));
     setTimeout(function () { mark(it); }, 0);
     return c;
   }
+  function extraCard(e, i) {
+    var c = el("div", "extra");
+    var name = el("input"); name.type = "text"; name.maxLength = 60; name.value = e.n || "";
+    name.placeholder = "Item name / item का नाम";
+    name.oninput = function () { e.n = name.value; keepLocal(); };
+    c.appendChild(name);
+    var row = el("div", "lrow"), sel = el("select");
+    D.xunits.forEach(function (u) { var o = new Option(u, u); if (u === e.u) o.selected = true; sel.appendChild(o); });
+    sel.onchange = function () { e.u = sel.value; keepLocal(); };
+    row.appendChild(box(function () { return e.q; }, function (v) { e.q = v; keepLocal(); }, true));
+    row.appendChild(sel);
+    c.appendChild(row);
+    var rm = el("button", "rm", "Remove / हटाएँ"); rm.type = "button";
+    rm.onclick = function () { extra.splice(i, 1); keepLocal(); draw(); };
+    c.appendChild(rm);
+    return c;
+  }
   function draw() {
-    var tabs = document.getElementById("tabs"); tabs.innerHTML = "";
-    [["food", "Food"], ["pack", "Packaging"]].forEach(function (t) {
+    var tabs = document.getElementById("tabs"); tabs.innerHTML = ""; tabs.className = "tabs";
+    var row = el("div", ""); row.style.display = "flex"; row.style.gap = "8px";
+    [["food", "🍰 Food"], ["pack", "📦 Packaging"]].forEach(function (t) {
       var b = el("div", "tab" + (tab === t[0] ? " on" : ""), t[1] + " · " + filled(t[0]) + "/" + total(t[0]));
       b.onclick = function () { tab = t[0]; draw(); window.scrollTo(0, 0); };
-      tabs.appendChild(b);
+      row.appendChild(b);
     });
+    tabs.appendChild(row);
     var main = document.getElementById("form"); main.innerHTML = "";
     D.sections.forEach(function (s) {
       var its = D.items.filter(function (it) { return it.s === s[0] && tabOf(it) === tab; });
       if (!its.length) return;
-      main.appendChild(el("h2", "", s[1] + (s[2] !== s[1] ? " / " + s[2] : "")));
+      var h = el("div", "cat"), left = el("div");
+      left.appendChild(el("b", "", s[1])); left.appendChild(el("span", "hi", s[2]));
+      h.appendChild(left);
+      h.appendChild(el("span", "", its.filter(function (it) { return ok(q[it.id], it.h); }).length + "/" + its.length));
+      main.appendChild(h);
       its.forEach(function (it) { main.appendChild(lineCard(it)); });
     });
+    if (tab === "pack") {
+      var h = el("div", "cat"), left = el("div");
+      left.appendChild(el("b", "", "Not in the list")); left.appendChild(el("span", "hi", "जो list में नहीं है"));
+      h.appendChild(left); main.appendChild(h);
+      extra.forEach(function (e, i) { main.appendChild(extraCard(e, i)); });
+      var add = el("button", "addbtn", "+ Add an item not in the list / नया item जोड़ें"); add.type = "button";
+      add.onclick = function () { extra.push({ n: "", q: null, u: D.xunits[0] }); draw();
+                                  var all = main.querySelectorAll(".extra input[type=text]"); if (all.length) all[all.length - 1].focus(); };
+      main.appendChild(add);
+    } else {
+      var go = el("button", "addbtn", "Next: 📦 Packaging and items not in the list →"); go.type = "button";
+      go.onclick = function () { tab = "pack"; draw(); window.scrollTo(0, 0); };
+      main.appendChild(go);
+    }
     refresh();
   }
   function refresh() {
     var n = filled(), all = total();
-    EF.mainButton(n === all ? "Send count" : "Send count · " + n + " of " + all + " filled", true, send);
-    var tabs = document.getElementById("tabs").children;
-    [["food", "Food"], ["pack", "Packaging"]].forEach(function (t, i) { if (tabs[i]) tabs[i].textContent = t[1] + " · " + filled(t[0]) + "/" + total(t[0]); });
+    EF.mainButton(n === all ? "Send count ✓" : "Send count · " + n + " of " + all + " filled", true, send);
+    document.getElementById("fillc").textContent = n + " of " + all + " filled / भरे";
+  }
+  function post(data) {
+    var inbox = ((window.ELEVEN && window.ELEVEN.INBOX) || "").replace(/\/$/, "");
+    return fetch(inbox + "/send", { method: "POST", headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ init: tg.initData, data: data }) })
+      .then(function (r) { return r.json().catch(function () { return { ok: false }; }); });
+  }
+  var saving = false;
+  function save() {
+    if (saving) return;
+    saving = true;
+    var s = snapshot(), b = document.getElementById("save");
+    b.textContent = "Saving… / Save हो रहा है…";
+    post({ f: "cntd", v: 1, k: D.k, l: s.l, x: s.x }).then(function (res) {
+      if (!res || !res.ok) throw 0;
+      dirty = false;
+      b.textContent = "✓ Saved / Save हुआ";
+      EF.notice("Saved. Open the count again later to finish it. / Save हो गया। बाद में count फिर खोलकर पूरा करें।");
+      if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+      setTimeout(function () { b.textContent = "💾 Save"; }, 2500);
+    }).catch(function () {
+      b.textContent = "💾 Save";
+      EF.notice("Not saved to the bot (internet?). It is kept on this phone; press Save again. / Bot तक save नहीं हुआ, फिर Save दबाएँ।");
+    }).then(function () { saving = false; });
   }
   function send() {
     tried = true;
     var missing = D.items.filter(function (it) { return !ok(q[it.id], it.h); });
+    var badx = extra.filter(function (e) { return (e.n || "").trim() && !ok(e.q, true); });
     if (missing.length) {
       var first = missing[0];
       if (tabOf(first) !== tab) { tab = tabOf(first); draw(); } else { D.items.forEach(mark); }
-      EF.notice("Fill every box, 0 if none: " + missing.length + " left (first: " + first.n + "). / हर box भरें, नहीं है तो 0: " + missing.length + " बाकी।");
+      EF.notice("Fill every box, 0 if none: " + missing.length + " left (first: " + first.n + "). Or press 💾 Save to finish later. / हर box भरें: " + missing.length + " बाकी।");
       var c = document.getElementById("l-" + first.id); if (c) c.scrollIntoView({ block: "center" });
       return;
     }
-    var l = {};
-    D.items.forEach(function (it) { l[it.id] = Number(q[it.id]); });
-    EF.send({ f: "cnt", v: 1, k: D.k, day: D.day, l: l }, function () { try { localStorage.removeItem(DRAFT); } catch (e) {} });
+    if (badx.length) { tab = "pack"; draw(); EF.notice("Give a number for each added item. / जोड़े गए item का number भरें।"); return; }
+    var s = snapshot();
+    EF.send({ f: "cnt", v: 1, k: D.k, day: D.day, l: s.l, x: s.x }, function () { try { localStorage.removeItem(LOCAL); } catch (e) {} });
   }
+  window.addEventListener("beforeunload", function () { if (dirty) keepLocal(); });
 
   EF.load().then(function (res) {
     D = res.data;
     if (!D || !D.items) throw "This form is closed now. / यह form अभी बंद है।";
-    document.getElementById("title").textContent = "📋 " + D.kn + " count";
-    DRAFT = "eleven-count-draft-" + D.k + "-" + D.day;
-    var saved = null; try { saved = JSON.parse(localStorage.getItem(DRAFT) || "null"); } catch (e) {}
-    D.items.forEach(function (it) {
-      var v = saved && saved[it.id];
-      q[it.id] = typeof v === "number" && v >= 0 ? v : null;
-    });
-    var sub = "Day " + EF.dayLabel(D.day, "");
-    if (D.done) {
-      var t = new Date(D.done.at);
-      sub += " · already counted at " + t.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }) +
-             (D.done.by ? " (" + D.done.by + ")" : "") + ": send again only to correct it";
+    document.getElementById("title").textContent = "📋 " + D.kn + " stock count";
+    document.getElementById("save").onclick = save;
+    LOCAL = "eleven-count-" + D.k + (D.test ? "-test" : "");
+    var local = null; try { local = JSON.parse(localStorage.getItem(LOCAL) || "null"); } catch (e) {}
+    var lastAt = D.last ? D.last.at : "";
+    var drafts = [D.draft, local].filter(function (d) { return d && d.at && d.at > lastAt; })
+                                  .sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+    var start = drafts[0] || D.last, banner = document.getElementById("banner");
+    D.items.forEach(function (it) { var v = start && start.l ? start.l[it.id] : null; q[it.id] = typeof v === "number" ? v : null; });
+    extra = ((start && start.x) || []).map(function (e) { return { n: e.n, q: e.q, u: e.u }; });
+    if (drafts[0]) {
+      banner.className = "banner saved"; banner.style.display = "block";
+      banner.textContent = "💾 Saved " + when(drafts[0].at) + " (not sent yet). Finish it and press Send. / Save किया हुआ, पूरा करके Send दबाएँ।";
+    } else if (D.last) {
+      banner.className = "banner"; banner.style.display = "block";
+      banner.textContent = "✅ Last count sent " + when(D.last.at) + (D.last.by ? " by " + D.last.by : "") +
+        ". Change what is different now and Send. / पिछला count, जो बदला है वही बदलें और Send करें।";
     }
-    document.getElementById("sub").textContent = sub;
+    document.getElementById("sub").textContent = (D.test ? "🧪 TEST (only founders) · " : "") + "Day " + EF.dayLabel(D.day, "");
     draw();
   }).catch(function (e) {
     document.getElementById("sub").textContent = "";
