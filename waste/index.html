@@ -99,7 +99,8 @@ Something else thrown (dropped, smell, complaint)? Add it at the end.<br>
     return c;
   }
   function extraCard(x, i) {
-    var need = tried && (!x.i || !x.q || !x.w);
+    var xu = (D.items.filter(function (it) { return it.i === x.i; })[0] || {}).u;
+    var need = tried && (!x.i || !x.q || !x.w || !okq(x.q, xu));
     var c = el("div", "line changed" + (need ? " need" : "")), sel = el("select");
     sel.appendChild(new Option("Pick the item / item चुनें", ""));
     D.items.forEach(function (it) { var o = new Option(it.n, it.i); if (it.i === x.i) o.selected = true; sel.appendChild(o); });
@@ -137,7 +138,10 @@ Something else thrown (dropped, smell, complaint)? Add it at the end.<br>
       return { i: ln.i, k: ln.k, q: Number(s.q), w: s.w };
     });
     var x = extra.filter(function (e) { return e.i || e.q || e.w; });
-    x.forEach(function (e) { if (!e.i || !e.q || !e.w) bad = true; });
+    x.forEach(function (e) {
+      var u = (D.items.filter(function (it) { return it.i === e.i; })[0] || {}).u;
+      if (!e.i || !e.q || !e.w || !okq(e.q, u)) bad = true;
+    });
     if (bad) { draw(); EF.notice("Please fill the red lines. / लाल वाली lines भरें।"); return; }
     EF.send({ f: "wst", v: 1, l: l, x: x.map(function (e) { return { i: e.i, q: Number(e.q), w: e.w }; }) });
   }

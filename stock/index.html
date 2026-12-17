@@ -114,7 +114,8 @@
     var a = document.getElementById("asof");
     a.className = "asof" + (K.ok ? "" : " bad");
     a.textContent = K.pp_at ? "As of Petpooja " + K.pp_at + (K.in_at ? " · last delivery " + K.in_at : "") +
-                              ". Sales after that are not taken off yet. / Petpooja " + K.pp_at + " के हिसाब से।"
+                              ". Sales after that are not taken off yet. / Petpooja " + K.pp_at + " के हिसाब से।" +
+                              (K.stale ? " ⚠️ This is an old read. / यह पुराना है।" : "")
                             : "Petpooja not read yet. / Petpooja अभी पढ़ा नहीं गया।";
     var by = {}; K.rows.forEach(function (r) { by[r.i] = r; });
     var hidden = 0;
@@ -170,11 +171,12 @@
     var W = D.waste || { days: [] }, days = W.days || [], week = {};
     days.forEach(function (d) {
       var r = d[1][kit]; if (!r) return;
+      if (r.s !== "confirmed") return;                   // a card not tapped yet is not counted as thrown
       r.l.forEach(function (l) { var k = l[0] + "|" + (l[2] === "gelato" || l[2] === "back" ? l[2] : "thrown"); week[k] = (week[k] || 0) + l[1]; });
     });
     var keys = Object.keys(week).filter(function (k) { return week[k] > 0; });
     if (keys.length) {
-      var c = el("div", "card week"); c.appendChild(el("div", "head", "Last 7 days / पिछले 7 दिन"));
+      var c = el("div", "card week"); c.appendChild(el("div", "head", "Last 7 days, tapped cards / पिछले 7 दिन"));
       var ul = el("ul");
       keys.sort().forEach(function (k) { var p = k.split("|"), it = ITEM[p[0]] || { n: p[0] };
         ul.appendChild(el("li", "", it.n + " " + qty(week[k], it.u) + (p[1] === "thrown" ? " thrown" : " · " + KIND[p[1]]))); });
