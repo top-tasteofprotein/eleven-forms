@@ -12,12 +12,25 @@
 <style>
   .kbasis { font-size: 13px; color: var(--hint, #888); margin: 2px 0 10px; }
   .ktot { font-weight: 600; margin: 4px 0 2px; }
-  .vline { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; margin: 8px 0; border-radius: 10px;
+  .vline { display: flex; gap: 10px; align-items: center; padding: 9px 12px; margin: 6px 0; border-radius: 10px;
            background: var(--card, rgba(127,127,127,.08)); }
-  .vq { min-width: 54px; text-align: center; font-size: 26px; font-weight: 700; line-height: 1.1; }
-  .vq small { display: block; font-size: 12px; font-weight: 400; color: var(--hint, #888); }
+  .vline.out { box-shadow: inset 3px 0 0 #d93025; }
+  .vq { min-width: 52px; text-align: right; font-size: 24px; font-weight: 700; line-height: 1.05; }
+  .vq small { display: block; font-size: 11px; font-weight: 400; color: var(--hint, #888); }
   .vbody { flex: 1; min-width: 0; }
-  .vname { font-weight: 600; }
+  .vname { font-weight: 600; font-size: 15px; }
+  .chips2 { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .tg { font-size: 12px; padding: 2px 7px; border-radius: 10px; background: rgba(127,127,127,.15); white-space: nowrap; }
+  .tg.out, .tg.out7 { background: rgba(217,48,37,.14); color: #c5221f; font-weight: 600; }
+  .tg.fest { background: rgba(230,145,0,.16); color: #a85d00; }
+  .tg.new, .tg.ask { background: rgba(26,115,232,.14); color: #1a5fc8; }
+  .lang { position: absolute; top: 14px; right: 14px; display: flex; border: 1px solid rgba(127,127,127,.4);
+          border-radius: 8px; overflow: hidden; font-size: 13px; }
+  .lang span { padding: 4px 9px; cursor: pointer; }
+  .lang span.on { background: var(--button, #2481cc); color: var(--button-text, #fff); }
+  header { position: relative; }
+  details.skipbox { margin: 14px 0 4px; }
+  details.skipbox summary { font-weight: 600; cursor: pointer; padding: 6px 0; }
   .why { font-size: 14px; margin-top: 3px; }
   .whyhi { font-size: 13px; color: var(--hint, #888); margin-top: 2px; }
   .skip { font-size: 14px; padding: 6px 2px; border-bottom: 1px solid rgba(127,127,127,.15); }
@@ -31,6 +44,7 @@
 <body>
 <div class="test" id="test">TEST: nothing reaches the group, nothing counts</div>
 <header>
+  <div class="lang" id="lang"><span data-l="en">EN</span><span data-l="hi">हिंदी</span></div>
   <h1>📦 EB's list</h1>
   <div class="sub" id="sub">Loading… / लोड हो रहा है…</div>
 </header>
@@ -54,6 +68,9 @@
   var GROUPS = [["berliner", "Berliner"], ["filling", "Fillings (tubs)"], ["slice", "Slices"], ["bento", "Bento cakes"],
                 ["600g", "600 g cakes"], ["other", "Brownies and barks"], ["packaging", "Packaging"]];
   var D = null, items = {}, tab = "HSR", lines = { HSR: {}, BEL: {} }, warned = false, DRAFT = "", editing = false;
+  var L = "en"; try { L = localStorage.getItem("eleven-lang") === "hi" ? "hi" : "en"; } catch (e) {}
+  function t2(en, hi) { return L === "hi" ? hi : en; }
+  function tags(k, id) { return (((D.why || {})[k] || {}).tags || {})[id] || null; }
 
   function save() { try { localStorage.setItem(DRAFT, JSON.stringify(lines)); } catch (e) {} }
   function was(k, id) { return ((D.asked || D.last)[k] || {})[id] || 0; }       // what we asked: fixed
@@ -71,14 +88,17 @@
 
   // ---- read: each number and why ----
   function viewCard(k, id) {
-    var a = was(k, id), q = lines[k][id] || 0, c = el("div", "vline");
-    var qd = el("div", "vq", String(a)); qd.appendChild(el("small", "", "asked")); c.appendChild(qd);
+    var a = was(k, id), q = lines[k][id] || 0, tg = tags(k, id) || [], c = el("div", "vline");
+    if (tg.some(function (x) { return x[2] === "out"; })) c.classList.add("out");
     var b = el("div", "vbody"); b.appendChild(el("div", "vname", items[id].n));
-    if (q !== a) b.appendChild(el("div", "sending", "EB sends " + q + " " + unit(id, q) + " / EB " + q + " भेजेगा"));
-    var r = why(k, id);
-    if (r) { b.appendChild(el("div", "why", r[0])); b.appendChild(el("div", "whyhi", r[1])); }
-    else if (!a) { b.appendChild(el("div", "why", "Added by EB (not asked) / EB ने जोड़ा")); }
+    var ch = el("div", "chips2");
+    if (tg.length) tg.forEach(function (x) { ch.appendChild(el("span", "tg " + x[2], t2(x[0], x[1]))); });
+    else { var r = why(k, id); if (r) ch.appendChild(el("span", "tg", t2(r[0], r[1]))); else if (!a) ch.appendChild(el("span", "tg ask", t2("Added by EB", "EB ने जोड़ा"))); }
+    b.appendChild(ch);
+    if (q !== a) b.appendChild(el("div", "sending", t2("EB sends " + q + " " + unit(id, q), "EB " + q + " भेजेगा")));
     c.appendChild(b);
+    var qd = el("div", "vq", String(a)); qd.appendChild(el("small", "", (a === 1 ? unit(id, 1) : unit(id, 2)) + " · " + t2("asked", "माँगा")));
+    c.appendChild(qd);
     return c;
   }
   function totals(k) {
@@ -89,7 +109,7 @@
       n += 1;
       if (items[id].u === "tub") t += q; else if (items[id].g !== "packaging") p += q;
     });
-    return "Asked: " + n + (n === 1 ? " item" : " items") + " · " + p + " pieces" + (t ? " · " + t + (t === 1 ? " tub" : " tubs") : "");
+    return t2("We ask: ", "हमारी माँग: ") + n + (n === 1 ? " item" : " items") + " · " + p + " pieces" + (t ? " · " + t + (t === 1 ? " tub" : " tubs") : "");
   }
 
   // ---- change: the numbers as boxes ----
@@ -121,8 +141,7 @@
       tabs.appendChild(t);
     });
     var bs = (D.basis || {})[tab];
-    if (bs) { main.appendChild(el("div", "kbasis", bs[0] + " / " + bs[1])); }
-    if (!editing) main.appendChild(el("div", "kbasis", "Each number is what we ask, with why. / हर number हमारी माँग है, कारण के साथ।"));
+    if (bs) { main.appendChild(el("div", "kbasis", t2(bs[0], bs[1]))); }
     if (D.on && D.on[tab] === false && !editing) {
       var n = el("div", "notice", "No list for this kitchen today: send as you planned, or tap ✏️ Change to add. / इस kitchen की आज list नहीं है।");
       n.style.display = "block"; main.appendChild(n);
@@ -152,12 +171,14 @@
       var sk = Object.keys(skip).filter(function (id) { return items[id] && !((lines[tab][id] || 0) > 0); })
         .sort(function (a, b) { return (gpos[items[a].g] - gpos[items[b].g]) || (items[a].n < items[b].n ? -1 : 1); });
       if (sk.length) {
-        main.appendChild(el("h2", "", "Not sending tomorrow / कल नहीं भेजना"));
+        var box = el("details", "skipbox");
+        box.appendChild(el("summary", "", t2("Not sending tomorrow (" + sk.length + ")", "कल नहीं भेजना (" + sk.length + ")")));
         sk.forEach(function (id) {
           var d = el("div", "skip"); d.appendChild(el("b", "", items[id].n + ": "));
-          d.appendChild(document.createTextNode(skip[id][0])); d.appendChild(el("div", "whyhi", skip[id][1]));
-          main.appendChild(d);
+          d.appendChild(document.createTextNode(t2(skip[id][0], skip[id][1])));
+          box.appendChild(d);
         });
+        main.appendChild(box);
       }
     }
     refresh();
@@ -217,6 +238,13 @@
     });
   }
 
+  function drawLang() {
+    document.querySelectorAll("#lang span").forEach(function (x) { x.classList.toggle("on", x.getAttribute("data-l") === L); });
+  }
+  document.querySelectorAll("#lang span").forEach(function (x) {
+    x.onclick = function () { L = x.getAttribute("data-l"); try { localStorage.setItem("eleven-lang", L); } catch (e) {} drawLang(); if (D) draw(); };
+  });
+  drawLang();
   document.getElementById("changeBtn").onclick = function () {
     editing = !editing; warned = false;
     if (!editing) { try { localStorage.removeItem(DRAFT); } catch (e) {} startLines(false); }
