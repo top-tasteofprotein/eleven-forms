@@ -134,7 +134,7 @@
     var hidden = 0;
     (D.sections || SECTIONS).forEach(function (s) {
       var its = D.items.filter(function (it) { return (it.c || it.g) === s[0] && by[it.id]; });
-      var show = its.filter(function (it) { var r = by[it.id]; return all || r.n > 0 || r.t || r.neg != null; });
+      var show = its.filter(function (it) { var r = by[it.id]; return all || r.n > 0 || r.t || r.neg != null || r.x; });
       hidden += its.length - show.length;
       if (!show.length) return;
       var h = el("div", "cat", s[1]); h.appendChild(el("span", "hi", s[2])); main.appendChild(h);
@@ -142,6 +142,7 @@
         var r = by[it.id], row = el("div", "row" + (r.n > 0 ? "" : " zero"));
         row.appendChild(pic(it.id, it.g));
         var b = el("div", "body"); b.appendChild(el("div", "name", it.n));
+        if (r.x) b.appendChild(el("div", "note throw", "Out of stock: " + r.x[0] + " wrote it, " + r.x[1] + " / खत्म"));
         var c = el("div", "by"), guessed = (r.e && r.e.length) || r.u;
         (r.b || []).forEach(function (x) {
           if (!x[0] && guessed) return;               // shown below as estimated days / date not sure
@@ -224,7 +225,8 @@
         .then(function (r) { return r.json(); }).then(function (res) {
           if (!res || !res.ok) throw 0;
           open = ""; draw();
-          EF.notice("Saved. It shows here in a minute (close and open again). / Save हो गया, 1 मिनट में दिखेगा।");
+          EF.notice("Sent. It shows here in a minute (close and open again); if it does not, the date was not taken. / " +
+                    "भेज दिया, 1 मिनट में दिखेगा।");
           if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
         }).catch(function () { save.disabled = false; save.textContent = "Save the date / तारीख save करें";
           EF.notice("Not saved (internet?). Please try again. / Save नहीं हुआ, फिर कोशिश करें।"); });
