@@ -213,10 +213,12 @@
     if (!D || !D.view) throw "This view is not ready yet. Try again in a minute. / अभी तैयार नहीं, 1 मिनट बाद खोलें।";
     D.items.forEach(function (it) { ITEM[it.id] = it; });
     tab = D.tab === "waste" ? "waste" : "stock";
-    EF.mainButton("", false);
+    // Read only: no bottom button. (Telegram refuses an empty button text with an error, 17 Dec 2026: just hide it.)
+    try { if (tg && tg.MainButton) tg.MainButton.hide(); } catch (e) {}
     draw();
   }).catch(function (e) {
     document.getElementById("sub").textContent = "";
+    if (typeof e !== "string" && window.console) console.error(e);
     EF.notice(typeof e === "string" ? e : "Could not open. Please try again. / नहीं खुला, फिर कोशिश करें।");
   });
 })();
