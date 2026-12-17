@@ -76,7 +76,7 @@
                   ["600g", "600 g cakes", "600 g केक"], ["berliner", "Berliner & donut", "बर्लिनर और डोनट"],
                   ["other", "Brownies & barks", "ब्राउनी और बार्क"], ["packaging", "Packaging", "पैकेजिंग"]];
   var KIND = { expired: "past use-by", opened: "opened tub, 5 days", gelato: "into gelato", back: "back to EB", extra: "also thrown" };
-  var WHY = { sold: "sold before close", dropped: "dropped", smell: "smell / looked bad", complaint: "customer complaint", other: "other" };
+  var WHY = { kept: "still good, kept", sold: "sold before close", dropped: "dropped", smell: "smell / looked bad", complaint: "customer complaint", other: "other" };
   var ICON = { "carry-bag": "🛍️", "cake-box": "📦", "candle": "🕯️", "spoon": "🥄", "wooden-cake-knife": "🔪",
                "tissue": "🧻", "butter-paper": "📄", "kot-roll": "🧾", "colour-piping-bag": "🎨" };
   try { if (tg && tg.setHeaderColor) tg.setHeaderColor("#ffffff"); if (tg && tg.setBackgroundColor) tg.setBackgroundColor("#f3f4f6"); } catch (e) {}
@@ -160,7 +160,8 @@
     var it = ITEM[l[0]] || { n: l[0], u: "piece" };
     var li = el("li", "", it.n + " " + qty(l[1], it.u));
     var w = l[2] === "extra" ? (WHY[l[3]] || l[3]) : KIND[l[2]];
-    if (l[2] !== "extra" && l[4] != null && Math.abs(l[1] - l[4]) > 1e-9) w += "; listed " + num(l[4]) + (WHY[l[3]] ? ": " + WHY[l[3]] : "");
+    if (l[2] !== "extra" && l[4] != null && Math.abs(l[1] - l[4]) > 1e-9) w += "; listed " + num(l[4]) + (l[3] !== "kept" && WHY[l[3]] ? ": " + WHY[l[3]] : "");
+    if (l[5]) w += "; " + qty(l[5], it.u) + " kept, still good";
     li.appendChild(el("span", "why", " · " + w));
     return li;
   }
