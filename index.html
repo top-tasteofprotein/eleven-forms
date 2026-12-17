@@ -17,7 +17,8 @@
   var target = FORMS[start] || (/^acc_[A-Za-z0-9]+$/.test(start) ? "accept/?f=acc" : "") ||
                (/^send_d[0-9]+$/.test(start) ? "send/?f=send" : "") ||
                (/^cnt_(HSR|BEL)$/.test(start) ? "count/?f=cnt" : "") ||
-               (/^wst_WT?[0-9]{8}(HSR|BEL)[0-9]*$/.test(start) ? "waste/?f=wst" : "");
+               (/^wst_WT?[0-9]{8}(HSR|BEL)[0-9]*$/.test(start) ? "waste/?f=wst" :
+               (/^plan_L[0-9]{8}T?$/.test(start) ? "list/?f=plan" : ""));
   // "&_=" a fresh number each time: GitHub Pages lets phones keep a page 10 minutes, so a fixed page would not reach a
   // phone that opened the old one just before (17 Dec 2026). The form pages read only their own words (s, f, t, m).
   if (target) { location.replace(target + "&s=" + encodeURIComponent(start) + "&_=" + Date.now() + location.hash); return; }

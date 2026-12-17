@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Tomorrow's list</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="../config.js"></script>
+<link rel="stylesheet" href="../common.css">
+<script src="../common.js"></script>
+</head>
+<body>
+<div class="test" id="test">TEST: nothing reaches the group, nothing counts</div>
+<header>
+  <h1>📦 Tomorrow's list</h1>
+  <div class="sub" id="sub">Loading… / लोड हो रहा है…</div>
+</header>
+<div class="notice" id="notice"></div>
+<div class="tabs" id="tabs"></div>
+<main id="form"></main>
+<button id="send" type="button"></button>
+<div class="foot">Change only the numbers you will send differently, then Save. 0 = not sending it. Your Send form
+tomorrow starts from this list.<br>जो अलग भेजेंगे वही number बदलें, फिर Save दबाएँ।</div>
+<script>
+// EB's ✏️ Change on the daily send list (EBI-5; design 13, section 4d): both kitchens, the list's numbers filled in,
+// whole pieces (tubs too: EB sends whole tubs), 0 = not sending. A number over 3x the list's (or over 30 with none)
+// turns amber and needs a second press of Save. Sends {f: "plan", v: 1, k: {HSR: {l: {item: [q]}}, BEL: {...}}}.
+(function () {
+  "use strict";
+  var EF = window.EF, el = EF.el;
+  var K = [["HSR", "HSR"], ["BEL", "Bellandur"]];
+  var GROUPS = [["berliner", "Berliner"], ["filling", "Fillings (tubs)"], ["slice", "Slices"], ["bento", "Bento cakes"],
+                ["600g", "600 g cakes"], ["other", "Brownies and barks"], ["packaging", "Packaging"]];
+  var D = null, items = {}, tab = "HSR", lines = { HSR: {}, BEL: {} }, warned = false, DRAFT = "";
+
+  function save() { try { localStorage.setItem(DRAFT, JSON.stringify(lines)); } catch (e) {} }
+  function was(k, id) { return (D.last[k] || {})[id] || 0; }
+  function amber(k, id) { var q = lines[k][id] || 0, u = was(k, id); return u > 0 ? q > 3 * u : q > 30; }
+  function count(k) { return Object.keys(lines[k]).filter(function (id) { return (lines[k][id] || 0) > 0; }).length; }
+
+  function lineCard(k, id) {
+    var it = items[id], c = el("div", "line"); c.id = "l-" + k + "-" + id;
+    c.appendChild(el("div", "lname", it.n));
+    var row = el("div", "lrow");
+    row.appendChild(EF.qtyBox(lines[k][id], false, function (v) { lines[k][id] = v; warned = false; mark(k, id); save(); refresh(); }));
+    var w = was(k, id);
+    row.appendChild(el("span", "lsub", "list: " + w + (it.u === "tub" ? (w === 1 ? " tub" : " tubs") : "")));
+    c.appendChild(row);
+    c.appendChild(el("div", "warn"));
+    setTimeout(function () { mark(k, id); }, 0);
+    return c;
+  }
+  function mark(k, id) {
+    var c = document.getElementById("l-" + k + "-" + id); if (!c) return;
+    var a = amber(k, id);
+    c.classList.toggle("amber", a);
+    c.querySelector(".warn").textContent = a ? "Much more than the list (" + was(k, id) + "). Check the number. / list से बहुत ज़्यादा, number देखें।" : "";
+  }
+  function draw() {
+    var main = document.getElementById("form"); main.innerHTML = "";
+    var tabs = document.getElementById("tabs"); tabs.innerHTML = "";
+    K.forEach(function (kk) {
+      var t = el("div", "tab" + (tab === kk[0] ? " on" : ""), kk[1] + " · " + count(kk[0]));
+      t.onclick = function () { tab = kk[0]; draw(); };
+      tabs.appendChild(t);
+    });
+    if (D.on && D.on[tab] === false) {
+      var n = el("div", "notice", "No list for this kitchen today: add what you will send. / इस kitchen की list नहीं है।");
+      n.style.display = "block"; main.appendChild(n);
+    }
+    GROUPS.forEach(function (g) {
+      var ids = Object.keys(lines[tab]).filter(function (id) { return items[id] && items[id].g === g[0]; });
+      if (!ids.length) return;
+      main.appendChild(el("h2", "", g[1]));
+      ids.forEach(function (id) { main.appendChild(lineCard(tab, id)); });
+    });
+    var add = el("div", "add"), sel = el("select");
+    sel.appendChild(new Option("+ Add an item / item जोड़ें", ""));
+    D.items.forEach(function (it) { if (!(it.id in lines[tab])) sel.appendChild(new Option(it.n, it.id)); });
+    sel.onchange = function () {
+      if (!sel.value) return;
+      lines[tab][sel.value] = 0; save(); draw();
+      var c = document.getElementById("l-" + tab + "-" + sel.value); if (c) c.scrollIntoView({ block: "center" });
+    };
+    add.appendChild(sel); main.appendChild(add);
+    refresh();
+  }
+  function refresh() {
+    EF.mainButton("Save list: HSR " + count("HSR") + " · Bellandur " + count("BEL"), true, send);
+    var tabs = document.getElementById("tabs").children;
+    K.forEach(function (kk, i) { if (tabs[i]) tabs[i].textContent = kk[1] + " · " + count(kk[0]); });
+  }
+  function send() {
+    var bad = EF.badNumbers();
+    if (bad.length) { EF.notice(EF.BAD_NUMBER); bad[0].scrollIntoView({ block: "center" }); return; }
+    var halves = [];
+    document.querySelectorAll("input.qnum").forEach(function (b) { if (Number(b.value) % 1) halves.push(b); });
+    if (halves.length) { EF.notice("Whole numbers only: EB sends whole tubs. / पूरे number ही, आधा tub नहीं।"); halves[0].scrollIntoView({ block: "center" }); return; }
+    var out = { f: "plan", v: 1, k: {} }, amb = [];
+    K.forEach(function (kk) {
+      var k = kk[0], l = {};
+      Object.keys(lines[k]).forEach(function (id) {
+        var q = lines[k][id] || 0; if (!(q > 0)) return;
+        if (amber(k, id)) amb.push(kk[1] + ": " + items[id].n);
+        l[id] = [q];
+      });
+      out.k[k] = { l: l };
+    });
+    if (amb.length && !warned) {
+      warned = true;
+      EF.notice("Please check these numbers, then press Save again: " + amb.join(", ") + " / ये number देखें, फिर Save दबाएँ।");
+      return;
+    }
+    EF.send(out, function () { try { localStorage.removeItem(DRAFT); } catch (e) {} });
+  }
+
+  EF.load().then(function (res) {
+    D = res.data;
+    if (!D || !D.plan) throw "This list is closed now. / यह list अभी बंद है।";
+    D.items.forEach(function (it) { items[it.id] = it; });
+    if (D.test) document.getElementById("test").style.display = "block";
+    DRAFT = "eleven-list-" + D.lid;
+    var saved = null; try { saved = JSON.parse(localStorage.getItem(DRAFT) || "null"); } catch (e) {}
+    K.forEach(function (kk) {
+      var k = kk[0];
+      Object.keys(D.last[k] || {}).forEach(function (id) { if (items[id]) lines[k][id] = D.last[k][id]; });
+      if (saved && saved[k]) Object.keys(saved[k]).forEach(function (id) {
+        var q = saved[k][id];
+        if (items[id] && typeof q === "number" && q >= 0) lines[k][id] = q;
+      });
+    });
+    document.getElementById("sub").textContent = "Send on " + EF.dayLabel(D.day, "") + " · change only what is different";
+    draw();
+  }).catch(function (e) {
+    document.getElementById("sub").textContent = "";
+    EF.notice(typeof e === "string" ? e : "Something went wrong. Close and open again. / कुछ गड़बड़ हुई, फिर खोलें।");
+  });
+})();
+</script>
+</body>
+</html>
