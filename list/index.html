@@ -22,6 +22,7 @@
   .whyhi { font-size: 13px; color: var(--hint, #888); margin-top: 2px; }
   .skip { font-size: 14px; padding: 6px 2px; border-bottom: 1px solid rgba(127,127,127,.15); }
   .skip b { font-weight: 600; }
+  .sending { font-size: 14px; font-weight: 600; color: #b26a00; margin-top: 2px; }
   .done { padding: 10px 12px; border-radius: 10px; background: rgba(46,160,67,.12); margin: 8px 0; display: none; }
   #changeBtn { width: 100%; margin: 16px 0 6px; padding: 12px; font-size: 16px; border-radius: 10px;
                border: 1px solid rgba(127,127,127,.4); background: transparent; color: inherit; }
@@ -55,7 +56,7 @@
   var D = null, items = {}, tab = "HSR", lines = { HSR: {}, BEL: {} }, warned = false, DRAFT = "", editing = false;
 
   function save() { try { localStorage.setItem(DRAFT, JSON.stringify(lines)); } catch (e) {} }
-  function was(k, id) { return (D.last[k] || {})[id] || 0; }
+  function was(k, id) { return ((D.asked || D.last)[k] || {})[id] || 0; }       // what we asked: fixed
   function amber(k, id) { var q = lines[k][id] || 0, u = was(k, id); return u > 0 ? q > 3 * u : q > 30; }
   function count(k) { return Object.keys(lines[k]).filter(function (id) { return (lines[k][id] || 0) > 0; }).length; }
   function unit(id, q) {
@@ -70,23 +71,25 @@
 
   // ---- read: each number and why ----
   function viewCard(k, id) {
-    var q = lines[k][id] || 0, c = el("div", "vline");
-    var qd = el("div", "vq", String(q)); qd.appendChild(el("small", "", unit(id, q))); c.appendChild(qd);
+    var a = was(k, id), q = lines[k][id] || 0, c = el("div", "vline");
+    var qd = el("div", "vq", String(a)); qd.appendChild(el("small", "", "asked")); c.appendChild(qd);
     var b = el("div", "vbody"); b.appendChild(el("div", "vname", items[id].n));
+    if (q !== a) b.appendChild(el("div", "sending", "EB sends " + q + " " + unit(id, q) + " / EB " + q + " भेजेगा"));
     var r = why(k, id);
     if (r) { b.appendChild(el("div", "why", r[0])); b.appendChild(el("div", "whyhi", r[1])); }
-    else if (q !== was(k, id)) { b.appendChild(el("div", "why", "EB's own number (the list said " + was(k, id) + ")")); }
+    else if (!a) { b.appendChild(el("div", "why", "Added by EB (not asked) / EB ने जोड़ा")); }
     c.appendChild(b);
     return c;
   }
   function totals(k) {
     var n = 0, p = 0, t = 0;
     Object.keys(lines[k]).forEach(function (id) {
-      var q = lines[k][id] || 0; if (!(q > 0) || !items[id]) return;
+      if (!items[id]) return;
+      var q = was(k, id) || 0; if (!(q > 0)) return;
       n += 1;
       if (items[id].u === "tub") t += q; else if (items[id].g !== "packaging") p += q;
     });
-    return n + (n === 1 ? " item" : " items") + " · " + p + " pieces" + (t ? " · " + t + (t === 1 ? " tub" : " tubs") : "");
+    return "Asked: " + n + (n === 1 ? " item" : " items") + " · " + p + " pieces" + (t ? " · " + t + (t === 1 ? " tub" : " tubs") : "");
   }
 
   // ---- change: the numbers as boxes ----
@@ -96,7 +99,7 @@
     var row = el("div", "lrow");
     row.appendChild(EF.qtyBox(lines[k][id], false, function (v) { lines[k][id] = v; warned = false; mark(k, id); save(); refresh(); }));
     var w = was(k, id);
-    row.appendChild(el("span", "lsub", "list: " + w + (it.u === "tub" ? (w === 1 ? " tub" : " tubs") : "")));
+    row.appendChild(el("span", "lsub", "asked: " + w + (it.u === "tub" ? (w === 1 ? " tub" : " tubs") : "") + " / माँगा"));
     c.appendChild(row);
     c.appendChild(el("div", "warn"));
     setTimeout(function () { mark(k, id); }, 0);
@@ -119,6 +122,7 @@
     });
     var bs = (D.basis || {})[tab];
     if (bs) { main.appendChild(el("div", "kbasis", bs[0] + " / " + bs[1])); }
+    if (!editing) main.appendChild(el("div", "kbasis", "Each number is what we ask, with why. / हर number हमारी माँग है, कारण के साथ।"));
     if (D.on && D.on[tab] === false && !editing) {
       var n = el("div", "notice", "No list for this kitchen today: send as you planned, or tap ✏️ Change to add. / इस kitchen की आज list नहीं है।");
       n.style.display = "block"; main.appendChild(n);
@@ -126,7 +130,7 @@
     if (!editing) main.appendChild(el("div", "ktot", totals(tab)));
     GROUPS.forEach(function (g) {
       var ids = Object.keys(lines[tab]).filter(function (id) {
-        return items[id] && items[id].g === g[0] && (editing || (lines[tab][id] || 0) > 0);
+        return items[id] && items[id].g === g[0] && (editing || (lines[tab][id] || 0) > 0 || was(tab, id) > 0);
       });
       if (!ids.length) return;
       main.appendChild(el("h2", "", g[1]));
@@ -163,11 +167,11 @@
     if (editing) {
       EF.mainButton("Save list: HSR " + count("HSR") + " · Bellandur " + count("BEL"), true, onMain);
       cb.textContent = "Cancel the change / बदलाव रद्द करें";
-      document.getElementById("foot").innerHTML = "Change only the numbers you will send differently, then Save. 0 = not sending it.<br>जो अलग भेजेंगे वही number बदलें, फिर Save दबाएँ।";
+      document.getElementById("foot").innerHTML = "Write what you will really send; what we asked stays as it is. 0 = not sending it.<br>जो सच में भेजेंगे वही लिखें; माँगा हुआ number वैसा ही रहेगा।";
     } else {
       // never an empty text: Telegram refuses it with an error (EBI-3, 17 Dec 2026); hidden once answered
-      EF.mainButton("✅ Will send this list / यही भेजेंगे", !answered(), onMain);
-      cb.textContent = "✏️ Change numbers / number बदलें";
+      EF.mainButton("✅ We will send as asked / जैसा माँगा वैसा भेजेंगे", !answered(), onMain);
+      cb.textContent = "✏️ We will send different numbers / अलग number भेजेंगे";
       document.getElementById("foot").innerHTML = "Your Send form tomorrow starts from this list.<br>कल का Send form इसी list से शुरू होगा।";
     }
     var tabs = document.getElementById("tabs").children;
