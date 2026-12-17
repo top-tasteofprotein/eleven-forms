@@ -29,6 +29,16 @@
   .lang span { padding: 4px 9px; cursor: pointer; }
   .lang span.on { background: var(--button, #2481cc); color: var(--button-text, #fff); }
   header { position: relative; }
+  .vside { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 112px; }
+  .vside .qty { gap: 4px; }
+  .vside .qty button { width: 32px; height: 32px; font-size: 18px; }
+  .vside .qty input { width: 40px; font-size: 20px; font-weight: 700; padding: 2px 0; border: none; background: transparent; }
+  .vline.chg { background: rgba(230,145,0,.10); }
+  .vline.chg .qty input { color: #b26a00; }
+  .vline.amber { box-shadow: inset 0 0 0 2px #e69100; }
+  .askd { font-size: 11px; color: var(--hint, #888); }
+  .askd a { color: #1a5fc8; text-decoration: underline; margin-left: 4px; }
+  .addrow { margin: 10px 0 0; }
   details.skipbox { margin: 14px 0 4px; }
   details.skipbox summary { font-weight: 600; cursor: pointer; padding: 6px 0; }
   .why { font-size: 14px; margin-top: 3px; }
@@ -37,8 +47,6 @@
   .skip b { font-weight: 600; }
   .sending { font-size: 14px; font-weight: 600; color: #b26a00; margin-top: 2px; }
   .done { padding: 10px 12px; border-radius: 10px; background: rgba(46,160,67,.12); margin: 8px 0; display: none; }
-  #changeBtn { width: 100%; margin: 16px 0 6px; padding: 12px; font-size: 16px; border-radius: 10px;
-               border: 1px solid rgba(127,127,127,.4); background: transparent; color: inherit; }
 </style>
 </head>
 <body>
@@ -52,7 +60,6 @@
 <div class="notice" id="notice"></div>
 <div class="tabs" id="tabs"></div>
 <main id="form"></main>
-<button id="changeBtn" type="button"></button>
 <button id="send" type="button"></button>
 <div class="foot" id="foot"></div>
 <script>
@@ -67,7 +74,7 @@
   var K = [["HSR", "HSR"], ["BEL", "Bellandur"]];
   var GROUPS = [["berliner", "Berliner"], ["filling", "Fillings (tubs)"], ["slice", "Slices"], ["bento", "Bento cakes"],
                 ["600g", "600 g cakes"], ["other", "Brownies and barks"], ["packaging", "Packaging"]];
-  var D = null, items = {}, tab = "HSR", lines = { HSR: {}, BEL: {} }, warned = false, DRAFT = "", editing = false;
+  var D = null, items = {}, tab = "HSR", lines = { HSR: {}, BEL: {} }, warned = false, DRAFT = "", added = {};
   var L = "en"; try { L = localStorage.getItem("eleven-lang") === "hi" ? "hi" : "en"; } catch (e) {}
   function t2(en, hi) { return L === "hi" ? hi : en; }
   function tags(k, id) { return (((D.why || {})[k] || {}).tags || {})[id] || null; }
@@ -88,18 +95,37 @@
 
   // ---- read: each number and why ----
   function viewCard(k, id) {
-    var a = was(k, id), q = lines[k][id] || 0, tg = tags(k, id) || [], c = el("div", "vline");
+    var a = was(k, id), tg = tags(k, id) || [], c = el("div", "vline"); c.id = "l-" + k + "-" + id;
     if (tg.some(function (x) { return x[2] === "out"; })) c.classList.add("out");
     var b = el("div", "vbody"); b.appendChild(el("div", "vname", items[id].n));
     var ch = el("div", "chips2");
     if (tg.length) tg.forEach(function (x) { ch.appendChild(el("span", "tg " + x[2], t2(x[0], x[1]))); });
     else { var r = why(k, id); if (r) ch.appendChild(el("span", "tg", t2(r[0], r[1]))); else if (!a) ch.appendChild(el("span", "tg ask", t2("Added by EB", "EB ने जोड़ा"))); }
     b.appendChild(ch);
-    if (q !== a) b.appendChild(el("div", "sending", t2("EB sends " + q + " " + unit(id, q), "EB " + q + " भेजेगा")));
+    b.appendChild(el("div", "warn"));
     c.appendChild(b);
-    var qd = el("div", "vq", String(a)); qd.appendChild(el("small", "", (a === 1 ? unit(id, 1) : unit(id, 2)) + " · " + t2("asked", "माँगा")));
-    c.appendChild(qd);
+    var side = el("div", "vside");
+    if (answered()) {
+      var q = lines[k][id] || 0, big = el("div", "vq", String(q)); side.appendChild(big);
+    } else {
+      side.appendChild(EF.qtyBox(lines[k][id] || 0, false, function (v) { lines[k][id] = v; warned = false; mark(k, id); save(); refresh(); }));
+    }
+    var ad = el("div", "askd", t2("asked ", "माँगा ") + a + " " + unit(id, a));
+    if (!answered()) {
+      var rs = el("a", "", t2("reset", "वापस")); rs.href = "#";
+      rs.onclick = function (e) { e.preventDefault(); lines[k][id] = a; save(); draw(); };
+      ad.appendChild(rs);
+    }
+    side.appendChild(ad);
+    c.appendChild(side);
+    setTimeout(function () { mark(k, id); }, 0);
     return c;
+  }
+  function changed(k, id) { return (lines[k][id] || 0) !== was(k, id); }
+  function nChanged() {
+    var n = 0;
+    K.forEach(function (kk) { Object.keys(lines[kk[0]]).forEach(function (id) { if (changed(kk[0], id)) n += 1; }); });
+    return n;
   }
   function totals(k) {
     var n = 0, p = 0, t = 0;
@@ -112,24 +138,13 @@
     return t2("We ask: ", "हमारी माँग: ") + n + (n === 1 ? " item" : " items") + " · " + p + " pieces" + (t ? " · " + t + (t === 1 ? " tub" : " tubs") : "");
   }
 
-  // ---- change: the numbers as boxes ----
-  function lineCard(k, id) {
-    var it = items[id], c = el("div", "line"); c.id = "l-" + k + "-" + id;
-    c.appendChild(el("div", "lname", it.n));
-    var row = el("div", "lrow");
-    row.appendChild(EF.qtyBox(lines[k][id], false, function (v) { lines[k][id] = v; warned = false; mark(k, id); save(); refresh(); }));
-    var w = was(k, id);
-    row.appendChild(el("span", "lsub", "asked: " + w + (it.u === "tub" ? (w === 1 ? " tub" : " tubs") : "") + " / माँगा"));
-    c.appendChild(row);
-    c.appendChild(el("div", "warn"));
-    setTimeout(function () { mark(k, id); }, 0);
-    return c;
-  }
   function mark(k, id) {
     var c = document.getElementById("l-" + k + "-" + id); if (!c) return;
     var a = amber(k, id);
     c.classList.toggle("amber", a);
-    c.querySelector(".warn").textContent = a ? "Much more than the list (" + was(k, id) + "). Check the number. / list से बहुत ज़्यादा, number देखें।" : "";
+    if (c.classList.contains("vline")) c.classList.toggle("chg", changed(k, id));
+    var w = c.querySelector(".warn");
+    if (w) w.textContent = a ? t2("Much more than we asked (" + was(k, id) + "). Check the number.", "माँग (" + was(k, id) + ") से बहुत ज़्यादा, number देखें।") : "";
   }
 
   function draw() {
@@ -142,64 +157,59 @@
     });
     var bs = (D.basis || {})[tab];
     if (bs) { main.appendChild(el("div", "kbasis", t2(bs[0], bs[1]))); }
-    if (D.on && D.on[tab] === false && !editing) {
-      var n = el("div", "notice", "No list for this kitchen today: send as you planned, or tap ✏️ Change to add. / इस kitchen की आज list नहीं है।");
+    if (D.on && D.on[tab] === false) {
+      var n = el("div", "notice", t2("No list for this kitchen today: send as you planned, or add items below.", "इस kitchen की आज list नहीं है: जैसा सोचा वैसा भेजें, या नीचे item जोड़ें।"));
       n.style.display = "block"; main.appendChild(n);
     }
-    if (!editing) main.appendChild(el("div", "ktot", totals(tab)));
+    main.appendChild(el("div", "ktot", totals(tab)));
     GROUPS.forEach(function (g) {
       var ids = Object.keys(lines[tab]).filter(function (id) {
-        return items[id] && items[id].g === g[0] && (editing || (lines[tab][id] || 0) > 0 || was(tab, id) > 0);
+        return items[id] && items[id].g === g[0] && ((lines[tab][id] || 0) > 0 || was(tab, id) > 0 || id in added);
       });
       if (!ids.length) return;
       main.appendChild(el("h2", "", g[1]));
-      ids.forEach(function (id) { main.appendChild(editing ? lineCard(tab, id) : viewCard(tab, id)); });
+      ids.forEach(function (id) { main.appendChild(viewCard(tab, id)); });
     });
-    if (editing) {
-      var add = el("div", "add"), sel = el("select");
-      sel.appendChild(new Option("+ Add an item / item जोड़ें", ""));
-      D.items.forEach(function (it) { if (!(it.id in lines[tab])) sel.appendChild(new Option(it.n, it.id)); });
+    if (!answered()) {
+      var add = el("div", "add addrow"), sel = el("select");
+      sel.appendChild(new Option(t2("+ Add an item we did not ask for", "+ बिना माँगा item जोड़ें"), ""));
+      D.items.forEach(function (it) { if (!((lines[tab][it.id] || 0) > 0 || was(tab, it.id) > 0)) sel.appendChild(new Option(it.n, it.id)); });
       sel.onchange = function () {
         if (!sel.value) return;
-        lines[tab][sel.value] = 0; save(); draw();
+        added[sel.value] = true; lines[tab][sel.value] = 1; save(); draw();
         var c = document.getElementById("l-" + tab + "-" + sel.value); if (c) c.scrollIntoView({ block: "center" });
       };
       add.appendChild(sel); main.appendChild(add);
-    } else {
-      var skip = ((D.why || {})[tab] || {}).skip || {};
-      var gpos = {}; GROUPS.forEach(function (g, i) { gpos[g[0]] = i; });
-      var sk = Object.keys(skip).filter(function (id) { return items[id] && !((lines[tab][id] || 0) > 0); })
-        .sort(function (a, b) { return (gpos[items[a].g] - gpos[items[b].g]) || (items[a].n < items[b].n ? -1 : 1); });
-      if (sk.length) {
-        var box = el("details", "skipbox");
-        box.appendChild(el("summary", "", t2("Not sending tomorrow (" + sk.length + ")", "कल नहीं भेजना (" + sk.length + ")")));
-        sk.forEach(function (id) {
-          var d = el("div", "skip"); d.appendChild(el("b", "", items[id].n + ": "));
-          d.appendChild(document.createTextNode(t2(skip[id][0], skip[id][1])));
-          box.appendChild(d);
-        });
-        main.appendChild(box);
-      }
+    }
+    var skip = ((D.why || {})[tab] || {}).skip || {};
+    var gpos = {}; GROUPS.forEach(function (g, i) { gpos[g[0]] = i; });
+    var sk = Object.keys(skip).filter(function (id) { return items[id] && !((lines[tab][id] || 0) > 0); })
+      .sort(function (a, b) { return (gpos[items[a].g] - gpos[items[b].g]) || (items[a].n < items[b].n ? -1 : 1); });
+    if (sk.length) {
+      var box = el("details", "skipbox");
+      box.appendChild(el("summary", "", t2("Not sending tomorrow (" + sk.length + ")", "कल नहीं भेजना (" + sk.length + ")")));
+      sk.forEach(function (id) {
+        var d = el("div", "skip"); d.appendChild(el("b", "", items[id].n + ": "));
+        d.appendChild(document.createTextNode(t2(skip[id][0], skip[id][1])));
+        box.appendChild(d);
+      });
+      main.appendChild(box);
     }
     refresh();
   }
   function refresh() {
-    var cb = document.getElementById("changeBtn");
-    if (editing) {
-      EF.mainButton("Save list: HSR " + count("HSR") + " · Bellandur " + count("BEL"), true, onMain);
-      cb.textContent = "Cancel the change / बदलाव रद्द करें";
-      document.getElementById("foot").innerHTML = "Write what you will really send; what we asked stays as it is. 0 = not sending it.<br>जो सच में भेजेंगे वही लिखें; माँगा हुआ number वैसा ही रहेगा।";
-    } else {
-      // never an empty text: Telegram refuses it with an error (EBI-3, 17 Dec 2026); hidden once answered
-      EF.mainButton("✅ Will send as asked / जैसा माँगा वैसा भेजेंगे", !answered(), onMain);
-      cb.textContent = "✏️ Change: we will send different numbers / बदलें: अलग number भेजेंगे";
-      document.getElementById("foot").innerHTML = "Your Send form tomorrow starts from this list.<br>कल का Send form इसी list से शुरू होगा।";
-    }
+    var n = nChanged();
+    // never an empty text: Telegram refuses it with an error (EBI-3, 17 Dec 2026); hidden once answered
+    EF.mainButton(n ? "✅ Send with my changes (" + n + ") / बदलाव के साथ भेजेंगे" : "✅ Will send as asked / जैसा माँगा वैसा भेजेंगे",
+                  !answered(), onMain);
+    document.getElementById("foot").innerHTML = answered() ? "" :
+      t2("Change a number with − and + if you will send a different number; what we asked stays below it. 0 = not sending it. Your Send form tomorrow starts from this list.",
+         "अलग number भेजना हो तो − और + से बदलें; हमारी माँग नीचे लिखी रहेगी। 0 = नहीं भेजना। कल का Send form इसी list से शुरू होगा।");
     var tabs = document.getElementById("tabs").children;
     K.forEach(function (kk, i) { if (tabs[i]) tabs[i].textContent = kk[1] + " · " + count(kk[0]); });
   }
-  // Telegram keeps the first handler given to its bottom button (EF.mainButton binds once): one handler for both modes
-  function onMain() { if (editing) sendChange(); else if (!answered()) sendOk(); }
+  // Telegram keeps the first handler given to its bottom button (EF.mainButton binds once): one handler
+  function onMain() { if (answered()) return; if (nChanged()) sendChange(); else sendOk(); }
   function sendOk() { EF.send({ f: "plan", v: 2, ok: true }); }
   function sendChange() {
     var bad = EF.badNumbers();
@@ -219,7 +229,7 @@
     });
     if (amb.length && !warned) {
       warned = true;
-      EF.notice("Please check these numbers, then press Save again: " + amb.join(", ") + " / ये number देखें, फिर Save दबाएँ।");
+      EF.notice(t2("Please check these numbers, then press the button again: ", "ये number देखें, फिर button फिर दबाएँ: ") + amb.join(", "));
       return;
     }
     EF.send(out, function () { try { localStorage.removeItem(DRAFT); } catch (e) {} });
@@ -245,19 +255,13 @@
     x.onclick = function () { L = x.getAttribute("data-l"); try { localStorage.setItem("eleven-lang", L); } catch (e) {} drawLang(); if (D) draw(); };
   });
   drawLang();
-  document.getElementById("changeBtn").onclick = function () {
-    editing = !editing; warned = false;
-    if (!editing) { try { localStorage.removeItem(DRAFT); } catch (e) {} startLines(false); }
-    EF.notice(""); draw(); window.scrollTo(0, 0);
-  };
-
   EF.load().then(function (res) {
     D = res.data;
     if (!D || !D.plan) throw "This list is closed now. / यह list अभी बंद है।";
     D.items.forEach(function (it) { items[it.id] = it; });
     if (D.test) document.getElementById("test").style.display = "block";
     DRAFT = "eleven-list-" + D.lid;
-    startLines(false);
+    startLines(true);
     var hi = { Mon: "सोम", Tue: "मंगल", Wed: "बुध", Thu: "गुरु", Fri: "शुक्र", Sat: "शनि", Sun: "रवि" };
     var d = new Date(D.day + "T12:00:00");
     var wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()];
