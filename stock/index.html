@@ -219,7 +219,8 @@
   }).catch(function (e) {
     document.getElementById("sub").textContent = "";
     if (typeof e !== "string" && window.console) console.error(e);
-    EF.notice(typeof e === "string" ? e : "Could not open. Please try again. / नहीं खुला, फिर कोशिश करें।");
+    EF.notice(typeof e === "string" ? e : "Could not open. Please try again. / नहीं खुला, फिर कोशिश करें। (" +
+              String((e && (e.message || e)) || "?").slice(0, 120) + ")");
   });
 })();
 </script>
