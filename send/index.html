@@ -164,6 +164,7 @@ it only for an older piece.<br>जो अलग है वही बदलें
     else if (D.on) on = { HSR: !!D.on.HSR, BEL: !!D.on.BEL };            // a typed list: the kitchens it named
     document.getElementById("sub").textContent = "Day " + EF.dayLabel(D.day, "") + (D.draft ?
       " · filled from your typed list" + (!on.HSR && !on.BEL ? ". Tick the kitchen it goes to." : "") :
+      (D.from_list || []).length ? " · filled from the list" + (D.from_list.length < 2 ? " (" + (D.from_list[0] === "BEL" ? "Bellandur" : D.from_list[0]) + ")" : "") :
       Object.keys(D.last.HSR || {}).length || Object.keys(D.last.BEL || {}).length ? " · filled from the last send" : " · add the items you send");
     draw();
   }).catch(function (e) {
