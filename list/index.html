@@ -112,7 +112,7 @@
     }
     var ad = el("div", "askd", t2("asked ", "माँगा ") + a + " " + unit(id, a));
     if (!answered()) {
-      var rs = el("a", "", t2("reset", "वापस")); rs.href = "#";
+      var rs = el("a", "rs", t2("reset", "वापस")); rs.href = "#";
       rs.onclick = function (e) { e.preventDefault(); lines[k][id] = a; save(); draw(); };
       ad.appendChild(rs);
     }
@@ -143,6 +143,7 @@
     var a = amber(k, id);
     c.classList.toggle("amber", a);
     if (c.classList.contains("vline")) c.classList.toggle("chg", changed(k, id));
+    var r = c.querySelector("a.rs"); if (r) r.style.display = changed(k, id) ? "inline" : "none";
     var w = c.querySelector(".warn");
     if (w) w.textContent = a ? t2("Much more than we asked (" + was(k, id) + "). Check the number.", "माँग (" + was(k, id) + ") से बहुत ज़्यादा, number देखें।") : "";
   }
