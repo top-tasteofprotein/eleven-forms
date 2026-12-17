@@ -35,6 +35,9 @@
   .by span { font-size: 12.5px; border-radius: 10px; padding: 2px 8px; background: #eef2ff; color: #1e3a8a; }
   .by span.today { background: #fee2e2; color: #991b1b; font-weight: 600; }
   .by span.nodate { background: #f3f4f6; color: var(--hint); }
+  .by span.est { background: #fff; color: #1e3a8a; border: 1px dashed #93a4c8; }
+  .by span.estpast { background: #fff7ed; color: #9a3412; border: 1px dashed #f59e0b; font-weight: 600; }
+  .estnote { font-size: 12px; color: var(--hint); margin: 4px 12px 0; }
   .note { font-size: 12.5px; margin-top: 3px; }
   .note.throw { color: #991b1b; }
   .note.neg { color: #b45309; }
@@ -130,14 +133,19 @@
         var r = by[it.id], row = el("div", "row" + (r.n > 0 ? "" : " zero"));
         row.appendChild(pic(it.id, it.g));
         var b = el("div", "body"); b.appendChild(el("div", "name", it.n));
-        if (r.b && r.b.length) {
-          var c = el("div", "by");
-          r.b.forEach(function (x) {
-            var cls = !x[0] ? "nodate" : (x[0] <= today ? "today" : "");
-            c.appendChild(el("span", cls, qty(x[1], it.u) + (x[0] ? " · by " : " · ") + dayName(x[0], today) + (cls === "today" ? " 🔴" : "")));
-          });
-          b.appendChild(c);
-        }
+        var c = el("div", "by"), guessed = (r.e && r.e.length) || r.u;
+        (r.b || []).forEach(function (x) {
+          if (!x[0] && guessed) return;               // shown below as estimated days / date not sure
+          var cls = !x[0] ? "nodate" : (x[0] <= today ? "today" : "");
+          c.appendChild(el("span", cls, qty(x[1], it.u) + (x[0] ? " · by " : " · ") + dayName(x[0], today) + (cls === "today" ? " 🔴" : "")));
+        });
+        (r.e || []).forEach(function (x) {         // ESTIMATED from past deliveries: never a throw line by itself
+          var past = x[0] < today;
+          c.appendChild(el("span", past ? "estpast" : "est", "~" + qty(x[1], it.u) + " · " +
+            (past ? "probably past use-by, check / शायद पुराना, जाँचें" : "by " + dayName(x[0], today) + " (est.)")));
+        });
+        if (r.u) c.appendChild(el("span", "nodate", qty(r.u, it.u) + " · date not sure / तारीख पक्की नहीं"));
+        if (c.childNodes.length) b.appendChild(c);
         if (r.o) b.appendChild(el("div", "note", "Open tub: opened " + dayName(r.o.on, today) + ", use by " + dayName(r.o.use_by, today) + " / खुला tub"));
         if (r.t) b.appendChild(el("div", "note throw", qty(r.t, it.u) + " past use-by, for the morning card / सुबह फेंकना है"));
         if (r.in) b.appendChild(el("div", "note in", "Includes " + qty(r.in, it.u) + " received, not in Petpooja yet"));
@@ -147,6 +155,10 @@
         main.appendChild(row);
       });
     });
+    if (K.rows.some(function (r) { return (r.e && r.e.length) || r.u; })) {
+      main.appendChild(el("div", "estnote", "~ = estimated from the deliveries the kitchens posted, not a counted date. " +
+        "Check anything marked 'probably past use-by'. / ~ = अंदाज़ा, पक्की तारीख नहीं।"));
+    }
     if (hidden || all) {
       var m = el("button", "more", all ? "Hide items with none / जो नहीं है वो छुपाएँ" : "Show " + hidden + " items with none / जो नहीं है वो भी दिखाएँ");
       m.type = "button"; m.onclick = function () { all = !all; draw(); };
