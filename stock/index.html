@@ -38,6 +38,14 @@
   .by span.est { background: #fff; color: #1e3a8a; border: 1px dashed #93a4c8; }
   .by span.estpast { background: #fff7ed; color: #9a3412; border: 1px dashed #f59e0b; font-weight: 600; }
   .estnote { font-size: 12px; color: var(--hint); margin: 4px 12px 0; }
+  .fixbtn { margin-top: 6px; border: 1.5px solid #2563eb; color: #2563eb; background: #fff; border-radius: 16px;
+            padding: 4px 10px; font: inherit; font-size: 13px; }
+  .fix { margin: 0 12px 8px; padding: 10px 12px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px; }
+  .fix .lrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .fix input[type=date] { font: inherit; padding: 6px 8px; border: 1.5px solid #9ca3af; border-radius: 8px; background: #fff; }
+  .fix .save { margin-top: 8px; width: 100%; padding: 10px; border: 0; border-radius: 10px; background: #2563eb;
+               color: #fff; font: inherit; font-weight: 600; }
+  .fixed { font-size: 12px; color: #15803d; margin-top: 3px; }
   .note { font-size: 12.5px; margin-top: 3px; }
   .note.throw { color: #991b1b; }
   .note.neg { color: #b45309; }
@@ -124,8 +132,8 @@
                             : "Petpooja not read yet. / Petpooja अभी पढ़ा नहीं गया।";
     var by = {}; K.rows.forEach(function (r) { by[r.i] = r; });
     var hidden = 0;
-    SECTIONS.forEach(function (s) {
-      var its = D.items.filter(function (it) { return it.g === s[0] && by[it.id]; });
+    (D.sections || SECTIONS).forEach(function (s) {
+      var its = D.items.filter(function (it) { return (it.c || it.g) === s[0] && by[it.id]; });
       var show = its.filter(function (it) { var r = by[it.id]; return all || r.n > 0 || r.t || r.neg != null; });
       hidden += its.length - show.length;
       if (!show.length) return;
@@ -151,9 +159,19 @@
         if (r.t) b.appendChild(el("div", "note throw", qty(r.t, it.u) + " past use-by, for the morning card / सुबह फेंकना है"));
         if (r.in) b.appendChild(el("div", "note in", "Includes " + qty(r.in, it.u) + " received, not in Petpooja yet"));
         if (r.neg != null) b.appendChild(el("div", "note neg", "Petpooja shows " + num(r.neg) + ": a count is needed / count ज़रूरी"));
+        (r.d || []).forEach(function (d) {          // the audit trail: who set a date, when
+          b.appendChild(el("div", "fixed", "📅 " + qty(d[2], it.u) + " set to use by " + dayName(d[3], today) + " by " + d[0] + ", " + d[1]));
+        });
+        var undated = 0; (r.e || []).forEach(function (x) { undated += x[1]; }); undated += (r.u || 0);
+        if (undated > 0 && mayFix(kit)) {
+          var fb = el("button", "fixbtn", "📅 Set the date / तारीख डालें"); fb.type = "button";
+          fb.onclick = function () { open = open === kit + it.id ? "" : kit + it.id; draw(); };
+          b.appendChild(fb);
+        }
         row.appendChild(b);
         row.appendChild(el("div", "n", num(r.n)));
         main.appendChild(row);
+        if (open === kit + it.id) main.appendChild(fixPanel(it, Math.round(undated * 100) / 100, today));
       });
     });
     if (K.rows.some(function (r) { return (r.e && r.e.length) || r.u; })) {
@@ -168,6 +186,51 @@
     document.getElementById("foot").innerHTML = "Number now = Petpooja (sales already taken off by recipe) + deliveries " +
       "accepted since − pieces past use-by waiting for the morning card. Red = sell today.<br>" +
       "अभी का number = Petpooja + बाद में आया माल − जो फेंकना है। लाल = आज बेचें।";
+  }
+  // Fixing a date (the founder, 17 Dec 2026): only that kitchen's people (and the founders) see the button; the bot
+  // checks again and keeps who set which date, when.
+  var me = "", open = "";
+  function mark(uid) {
+    if (!uid || !window.crypto || !crypto.subtle) return Promise.resolve("");
+    return crypto.subtle.digest("SHA-256", new TextEncoder().encode("eleven-stock:" + uid)).then(function (h) {
+      return Array.prototype.map.call(new Uint8Array(h), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("").slice(0, 16);
+    });
+  }
+  function mayFix(k) { return !!me && ((D.ed || {})[k] || []).indexOf(me) >= 0; }
+  function fixPanel(it, undated, today) {
+    var p = el("div", "fix"), st = { q: undated, ub: "" };
+    p.appendChild(el("div", "", "Use-by on the box for " + it.n + " / box पर लिखी use-by तारीख"));
+    var r1 = el("div", "lrow"); r1.appendChild(el("span", "", "How many / कितने:"));
+    r1.appendChild(EF.qtyBox(undated, it.u === "tub", function (v) { st.q = v; }));
+    p.appendChild(r1);
+    var chips = el("div", "chips"), date = el("input"); date.type = "date";
+    date.min = today; date.max = EF.addDays(today, D.max_days || 400);
+    [0, 1, 2, 3].forEach(function (n) {
+      var iso = EF.addDays(today, n), b = el("button", "chip", n === 0 ? "today / आज" : dayName(iso, today)); b.type = "button";
+      b.onclick = function () { st.ub = iso; date.value = iso; chips.querySelectorAll(".chip").forEach(function (x) { x.classList.remove("on"); }); b.classList.add("on"); };
+      chips.appendChild(b);
+    });
+    date.onchange = function () { st.ub = date.value; chips.querySelectorAll(".chip").forEach(function (x) { x.classList.remove("on"); }); };
+    p.appendChild(chips);
+    var r2 = el("div", "lrow"); r2.appendChild(el("span", "", "or a date / या तारीख:")); r2.appendChild(date); p.appendChild(r2);
+    var save = el("button", "save", "Save the date / तारीख save करें"); save.type = "button";
+    save.onclick = function () {
+      if (!st.ub || st.ub < today) { EF.notice("Pick the use-by date from the box. / box वाली तारीख चुनें।"); return; }
+      if (!(st.q > 0) || st.q > undated + 1e-9) { EF.notice("How many: 1 to " + num(undated) + ". / कितने: 1 से " + num(undated) + "।"); return; }
+      save.disabled = true; save.textContent = "Saving… / Save हो रहा है…";
+      var inbox = ((window.ELEVEN && window.ELEVEN.INBOX) || "").replace(/\/$/, "");
+      fetch(inbox + "/send", { method: "POST", headers: { "Content-Type": "application/json" },
+                               body: JSON.stringify({ init: tg.initData, data: { f: "sdt", v: 1, k: kit, i: it.id, q: st.q, ub: st.ub } }) })
+        .then(function (r) { return r.json(); }).then(function (res) {
+          if (!res || !res.ok) throw 0;
+          open = ""; draw();
+          EF.notice("Saved. It shows here in a minute (close and open again). / Save हो गया, 1 मिनट में दिखेगा।");
+          if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+        }).catch(function () { save.disabled = false; save.textContent = "Save the date / तारीख save करें";
+          EF.notice("Not saved (internet?). Please try again. / Save नहीं हुआ, फिर कोशिश करें।"); });
+    };
+    p.appendChild(save);
+    return p;
   }
   function line(l) {
     // l = [item, thrown, kind, why, listed]
@@ -226,6 +289,7 @@
     if (!D || !D.view) throw "This view is not ready yet. Try again in a minute. / अभी तैयार नहीं, 1 मिनट बाद खोलें।";
     D.items.forEach(function (it) { ITEM[it.id] = it; });
     tab = D.tab === "waste" ? "waste" : "stock";
+    mark(tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id).then(function (m) { me = m; draw(); });
     // Read only: no bottom button. (Telegram refuses an empty button text with an error, 17 Dec 2026: just hide it.)
     try { if (tg && tg.MainButton) tg.MainButton.hide(); } catch (e) {}
     draw();
