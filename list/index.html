@@ -4,41 +4,92 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Tomorrow's list</title>
+<title>EB's list</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="../config.js"></script>
 <link rel="stylesheet" href="../common.css">
 <script src="../common.js"></script>
+<style>
+  .kbasis { font-size: 13px; color: var(--hint, #888); margin: 2px 0 10px; }
+  .ktot { font-weight: 600; margin: 4px 0 2px; }
+  .vline { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; margin: 8px 0; border-radius: 10px;
+           background: var(--card, rgba(127,127,127,.08)); }
+  .vq { min-width: 54px; text-align: center; font-size: 26px; font-weight: 700; line-height: 1.1; }
+  .vq small { display: block; font-size: 12px; font-weight: 400; color: var(--hint, #888); }
+  .vbody { flex: 1; min-width: 0; }
+  .vname { font-weight: 600; }
+  .why { font-size: 14px; margin-top: 3px; }
+  .whyhi { font-size: 13px; color: var(--hint, #888); margin-top: 2px; }
+  .skip { font-size: 14px; padding: 6px 2px; border-bottom: 1px solid rgba(127,127,127,.15); }
+  .skip b { font-weight: 600; }
+  .done { padding: 10px 12px; border-radius: 10px; background: rgba(46,160,67,.12); margin: 8px 0; display: none; }
+  #changeBtn { width: 100%; margin: 16px 0 6px; padding: 12px; font-size: 16px; border-radius: 10px;
+               border: 1px solid rgba(127,127,127,.4); background: transparent; color: inherit; }
+</style>
 </head>
 <body>
 <div class="test" id="test">TEST: nothing reaches the group, nothing counts</div>
 <header>
-  <h1>📦 Tomorrow's list</h1>
+  <h1>📦 EB's list</h1>
   <div class="sub" id="sub">Loading… / लोड हो रहा है…</div>
 </header>
+<div class="done" id="done"></div>
 <div class="notice" id="notice"></div>
 <div class="tabs" id="tabs"></div>
 <main id="form"></main>
+<button id="changeBtn" type="button"></button>
 <button id="send" type="button"></button>
-<div class="foot">Change only the numbers you will send differently, then Save. 0 = not sending it. Your Send form
-tomorrow starts from this list.<br>जो अलग भेजेंगे वही number बदलें, फिर Save दबाएँ।</div>
+<div class="foot" id="foot"></div>
 <script>
-// EB's ✏️ Change on the daily send list (EBI-5; design 13, section 4d): both kitchens, the list's numbers filled in,
-// whole pieces (tubs too: EB sends whole tubs), 0 = not sending. A number over 3x the list's (or over 30 with none)
-// turns amber and needs a second press of Save. Sends {f: "plan", v: 1, k: {HSR: {l: {item: [q]}}, BEL: {...}}}.
+// EB's daily send list as an app (EBI-5; the founder, 18 Dec 2026: "the stock list should go in a app format to the eb
+// team with simple reason why this much is ordered"). Read first: both kitchens, each number with its reason in
+// English and Hindi, what is not sent and why. ✅ Will send sends {f: "plan", v: 2, ok: true}. ✏️ Change turns the
+// numbers into boxes (whole pieces and tubs, 0 = not sending; a number over 3x the list's, or over 30 with none, turns
+// amber and needs a second press of Save) and sends {f: "plan", v: 1, k: {HSR: {l: {item: [q]}}, BEL: {...}}}.
 (function () {
   "use strict";
   var EF = window.EF, el = EF.el;
   var K = [["HSR", "HSR"], ["BEL", "Bellandur"]];
   var GROUPS = [["berliner", "Berliner"], ["filling", "Fillings (tubs)"], ["slice", "Slices"], ["bento", "Bento cakes"],
                 ["600g", "600 g cakes"], ["other", "Brownies and barks"], ["packaging", "Packaging"]];
-  var D = null, items = {}, tab = "HSR", lines = { HSR: {}, BEL: {} }, warned = false, DRAFT = "";
+  var D = null, items = {}, tab = "HSR", lines = { HSR: {}, BEL: {} }, warned = false, DRAFT = "", editing = false;
 
   function save() { try { localStorage.setItem(DRAFT, JSON.stringify(lines)); } catch (e) {} }
   function was(k, id) { return (D.last[k] || {})[id] || 0; }
   function amber(k, id) { var q = lines[k][id] || 0, u = was(k, id); return u > 0 ? q > 3 * u : q > 30; }
   function count(k) { return Object.keys(lines[k]).filter(function (id) { return (lines[k][id] || 0) > 0; }).length; }
+  function unit(id, q) {
+    var u = (items[id] || {}).u;
+    if (u === "tub") return q === 1 ? "tub" : "tubs";
+    if (u === "roll") return q === 1 ? "roll" : "rolls";
+    if (u === "packet") return q === 1 ? "packet" : "packets";
+    return q === 1 ? "piece" : "pieces";
+  }
+  function why(k, id) { return ((D.why || {})[k] || {}).send ? (D.why[k].send[id] || null) : null; }
+  function answered() { return D.status === "will_send" || D.status === "changed"; }
 
+  // ---- read: each number and why ----
+  function viewCard(k, id) {
+    var q = lines[k][id] || 0, c = el("div", "vline");
+    var qd = el("div", "vq", String(q)); qd.appendChild(el("small", "", unit(id, q))); c.appendChild(qd);
+    var b = el("div", "vbody"); b.appendChild(el("div", "vname", items[id].n));
+    var r = why(k, id);
+    if (r) { b.appendChild(el("div", "why", r[0])); b.appendChild(el("div", "whyhi", r[1])); }
+    else if (q !== was(k, id)) { b.appendChild(el("div", "why", "EB's own number (the list said " + was(k, id) + ")")); }
+    c.appendChild(b);
+    return c;
+  }
+  function totals(k) {
+    var n = 0, p = 0, t = 0;
+    Object.keys(lines[k]).forEach(function (id) {
+      var q = lines[k][id] || 0; if (!(q > 0) || !items[id]) return;
+      n += 1;
+      if (items[id].u === "tub") t += q; else if (items[id].g !== "packaging") p += q;
+    });
+    return n + (n === 1 ? " item" : " items") + " · " + p + " pieces" + (t ? " · " + t + (t === 1 ? " tub" : " tubs") : "");
+  }
+
+  // ---- change: the numbers as boxes ----
   function lineCard(k, id) {
     var it = items[id], c = el("div", "line"); c.id = "l-" + k + "-" + id;
     c.appendChild(el("div", "lname", it.n));
@@ -57,6 +108,7 @@ tomorrow starts from this list.<br>जो अलग भेजेंगे वह
     c.classList.toggle("amber", a);
     c.querySelector(".warn").textContent = a ? "Much more than the list (" + was(k, id) + "). Check the number. / list से बहुत ज़्यादा, number देखें।" : "";
   }
+
   function draw() {
     var main = document.getElementById("form"); main.innerHTML = "";
     var tabs = document.getElementById("tabs"); tabs.innerHTML = "";
@@ -65,33 +117,66 @@ tomorrow starts from this list.<br>जो अलग भेजेंगे वह
       t.onclick = function () { tab = kk[0]; draw(); };
       tabs.appendChild(t);
     });
-    if (D.on && D.on[tab] === false) {
-      var n = el("div", "notice", "No list for this kitchen today: add what you will send. / इस kitchen की list नहीं है।");
+    var bs = (D.basis || {})[tab];
+    if (bs) { main.appendChild(el("div", "kbasis", bs[0] + " / " + bs[1])); }
+    if (D.on && D.on[tab] === false && !editing) {
+      var n = el("div", "notice", "No list for this kitchen today: send as you planned, or tap ✏️ Change to add. / इस kitchen की आज list नहीं है।");
       n.style.display = "block"; main.appendChild(n);
     }
+    if (!editing) main.appendChild(el("div", "ktot", totals(tab)));
     GROUPS.forEach(function (g) {
-      var ids = Object.keys(lines[tab]).filter(function (id) { return items[id] && items[id].g === g[0]; });
+      var ids = Object.keys(lines[tab]).filter(function (id) {
+        return items[id] && items[id].g === g[0] && (editing || (lines[tab][id] || 0) > 0);
+      });
       if (!ids.length) return;
       main.appendChild(el("h2", "", g[1]));
-      ids.forEach(function (id) { main.appendChild(lineCard(tab, id)); });
+      ids.forEach(function (id) { main.appendChild(editing ? lineCard(tab, id) : viewCard(tab, id)); });
     });
-    var add = el("div", "add"), sel = el("select");
-    sel.appendChild(new Option("+ Add an item / item जोड़ें", ""));
-    D.items.forEach(function (it) { if (!(it.id in lines[tab])) sel.appendChild(new Option(it.n, it.id)); });
-    sel.onchange = function () {
-      if (!sel.value) return;
-      lines[tab][sel.value] = 0; save(); draw();
-      var c = document.getElementById("l-" + tab + "-" + sel.value); if (c) c.scrollIntoView({ block: "center" });
-    };
-    add.appendChild(sel); main.appendChild(add);
+    if (editing) {
+      var add = el("div", "add"), sel = el("select");
+      sel.appendChild(new Option("+ Add an item / item जोड़ें", ""));
+      D.items.forEach(function (it) { if (!(it.id in lines[tab])) sel.appendChild(new Option(it.n, it.id)); });
+      sel.onchange = function () {
+        if (!sel.value) return;
+        lines[tab][sel.value] = 0; save(); draw();
+        var c = document.getElementById("l-" + tab + "-" + sel.value); if (c) c.scrollIntoView({ block: "center" });
+      };
+      add.appendChild(sel); main.appendChild(add);
+    } else {
+      var skip = ((D.why || {})[tab] || {}).skip || {};
+      var gpos = {}; GROUPS.forEach(function (g, i) { gpos[g[0]] = i; });
+      var sk = Object.keys(skip).filter(function (id) { return items[id] && !((lines[tab][id] || 0) > 0); })
+        .sort(function (a, b) { return (gpos[items[a].g] - gpos[items[b].g]) || (items[a].n < items[b].n ? -1 : 1); });
+      if (sk.length) {
+        main.appendChild(el("h2", "", "Not sending tomorrow / कल नहीं भेजना"));
+        sk.forEach(function (id) {
+          var d = el("div", "skip"); d.appendChild(el("b", "", items[id].n + ": "));
+          d.appendChild(document.createTextNode(skip[id][0])); d.appendChild(el("div", "whyhi", skip[id][1]));
+          main.appendChild(d);
+        });
+      }
+    }
     refresh();
   }
   function refresh() {
-    EF.mainButton("Save list: HSR " + count("HSR") + " · Bellandur " + count("BEL"), true, send);
+    var cb = document.getElementById("changeBtn");
+    if (editing) {
+      EF.mainButton("Save list: HSR " + count("HSR") + " · Bellandur " + count("BEL"), true, onMain);
+      cb.textContent = "Cancel the change / बदलाव रद्द करें";
+      document.getElementById("foot").innerHTML = "Change only the numbers you will send differently, then Save. 0 = not sending it.<br>जो अलग भेजेंगे वही number बदलें, फिर Save दबाएँ।";
+    } else {
+      // never an empty text: Telegram refuses it with an error (EBI-3, 17 Dec 2026); hidden once answered
+      EF.mainButton("✅ Will send this list / यही भेजेंगे", !answered(), onMain);
+      cb.textContent = "✏️ Change numbers / number बदलें";
+      document.getElementById("foot").innerHTML = "Your Send form tomorrow starts from this list.<br>कल का Send form इसी list से शुरू होगा।";
+    }
     var tabs = document.getElementById("tabs").children;
     K.forEach(function (kk, i) { if (tabs[i]) tabs[i].textContent = kk[1] + " · " + count(kk[0]); });
   }
-  function send() {
+  // Telegram keeps the first handler given to its bottom button (EF.mainButton binds once): one handler for both modes
+  function onMain() { if (editing) sendChange(); else if (!answered()) sendOk(); }
+  function sendOk() { EF.send({ f: "plan", v: 2, ok: true }); }
+  function sendChange() {
     var bad = EF.badNumbers();
     if (bad.length) { EF.notice(EF.BAD_NUMBER); bad[0].scrollIntoView({ block: "center" }); return; }
     var halves = [];
@@ -114,14 +199,10 @@ tomorrow starts from this list.<br>जो अलग भेजेंगे वह
     }
     EF.send(out, function () { try { localStorage.removeItem(DRAFT); } catch (e) {} });
   }
-
-  EF.load().then(function (res) {
-    D = res.data;
-    if (!D || !D.plan) throw "This list is closed now. / यह list अभी बंद है।";
-    D.items.forEach(function (it) { items[it.id] = it; });
-    if (D.test) document.getElementById("test").style.display = "block";
-    DRAFT = "eleven-list-" + D.lid;
-    var saved = null; try { saved = JSON.parse(localStorage.getItem(DRAFT) || "null"); } catch (e) {}
+  function startLines(useDraft) {
+    lines = { HSR: {}, BEL: {} };
+    var saved = null;
+    if (useDraft) { try { saved = JSON.parse(localStorage.getItem(DRAFT) || "null"); } catch (e) {} }
     K.forEach(function (kk) {
       var k = kk[0];
       Object.keys(D.last[k] || {}).forEach(function (id) { if (items[id]) lines[k][id] = D.last[k][id]; });
@@ -130,7 +211,31 @@ tomorrow starts from this list.<br>जो अलग भेजेंगे वह
         if (items[id] && typeof q === "number" && q >= 0) lines[k][id] = q;
       });
     });
-    document.getElementById("sub").textContent = "Send on " + EF.dayLabel(D.day, "") + " · change only what is different";
+  }
+
+  document.getElementById("changeBtn").onclick = function () {
+    editing = !editing; warned = false;
+    if (!editing) { try { localStorage.removeItem(DRAFT); } catch (e) {} startLines(false); }
+    EF.notice(""); draw(); window.scrollTo(0, 0);
+  };
+
+  EF.load().then(function (res) {
+    D = res.data;
+    if (!D || !D.plan) throw "This list is closed now. / यह list अभी बंद है।";
+    D.items.forEach(function (it) { items[it.id] = it; });
+    if (D.test) document.getElementById("test").style.display = "block";
+    DRAFT = "eleven-list-" + D.lid;
+    startLines(false);
+    var hi = { Mon: "सोम", Tue: "मंगल", Wed: "बुध", Thu: "गुरु", Fri: "शुक्र", Sat: "शनि", Sun: "रवि" };
+    var d = new Date(D.day + "T12:00:00");
+    var wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()];
+    document.getElementById("sub").textContent = "Send on " + wd + " " + d.getDate() + " · " + hi[wd] + " " + d.getDate() + " को भेजें";
+    if (answered()) {
+      var done = document.getElementById("done");
+      done.textContent = (D.status === "changed" ? "✏️ Changed by " : "✅ Will send · ") + (D.by || "EB") +
+        (D.status === "changed" ? ". EB will send this. / EB यह भेजेगा" : " / EB यह भेजेगा");
+      done.style.display = "block";
+    }
     draw();
   }).catch(function (e) {
     document.getElementById("sub").textContent = "";
