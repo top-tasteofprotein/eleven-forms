@@ -30,6 +30,8 @@
           border: 1px solid #e5e7eb; border-left: 4px solid #e5e7eb; }
   .line.filled { border-left-color: var(--ok); }
   .line.need { border-left-color: #dc2626; }
+  .line.amber { border-left-color: #d97706; background: #fffbeb; }
+  .warn { color: #b45309; font-size: 13px; }
   .pic { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; flex: none; background: #f3f4f6;
          display: flex; align-items: center; justify-content: center; font-size: 26px; }
   .body { flex: 1; min-width: 0; }
@@ -76,7 +78,9 @@ Press 💾 Save to finish later.<br>
 (function () {
   "use strict";
   var EF = window.EF, el = EF.el, tg = EF.tg;
-  var D = null, q = {}, extra = [], tab = "food", LOCAL = "", tried = false, dirty = false;
+  var D = null, q = {}, extra = [], tab = "food", LOCAL = "", tried = false, dirty = false, warned = false;
+  // Founder, 17 Dec 2026: "if anything looks odd they should get alert". Very high with no last count to compare:
+  var CAP = { piece: 40, tub: 20, packet: 30, roll: 20 }, CAP_PACKAGING = 500;
   var MAX_Q = 999, IMG = window.EF_IMG || {};
   var ICON = { "carry-bag": "🛍️", "cake-box": "📦", "candle": "🕯️", "spoon": "🥄", "wooden-cake-knife": "🔪",
                "tissue": "🧻", "butter-paper": "📄", "kot-roll": "🧾", "colour-piping-bag": "🎨" };
@@ -122,8 +126,24 @@ Press 💾 Save to finish later.<br>
     wrap.appendChild(minus); wrap.appendChild(inp); wrap.appendChild(plus);
     return wrap;
   }
+  // A number that looks odd: a packet item counted in single pieces, far more than the last count, or very high.
+  function odd(it) {
+    var v = q[it.id];
+    if (v == null || !ok(v, it.h)) return "";
+    if (it.p && v >= it.p) return "Looks like single pieces: 1 packet = " + it.p + ". Enter packets. / ये pieces लग रहे हैं: 1 packet = " + it.p + ", packet में भरें।";
+    var last = D.last && D.last.l ? D.last.l[it.id] : null;
+    if (typeof last === "number" && last > 0) {
+      if (v > 3 * last && v - last >= 5) return "Much more than the last count (" + last + "). Check it. / पिछले count (" + last + ") से बहुत ज़्यादा, number देखें।";
+      return "";
+    }
+    var cap = it.u === "piece" && it.s === "packaging" ? CAP_PACKAGING : (CAP[it.u] || 40);
+    return v > cap ? "Very high for this item. Check it. / इस item के लिए बहुत ज़्यादा, number देखें।" : "";
+  }
   function mark(it) {
     var c = document.getElementById("l-" + it.id); if (!c) return;
+    var o = odd(it);
+    c.classList.toggle("amber", !!o);
+    c.querySelector(".warn").textContent = o;
     var v = q[it.id], bad = v != null && !ok(v, it.h), empty = v == null;
     c.classList.toggle("need", bad || (tried && empty));
     c.classList.toggle("filled", ok(v, it.h));
@@ -140,10 +160,11 @@ Press 💾 Save to finish later.<br>
     c.appendChild(pic(it));
     var b = el("div", "body"), w = D.units[it.u] || [it.u, it.u];
     b.appendChild(el("div", "lname", it.n));
-    b.appendChild(el("div", "unit", w[0] + " / " + w[1]));
+    b.appendChild(el("div", "unit", w[0] + " / " + w[1] + (it.p ? " · 1 packet = " + it.p : "")));
     b.appendChild(el("div", "red"));
+    b.appendChild(el("div", "warn"));
     c.appendChild(b);
-    c.appendChild(box(function () { return q[it.id]; }, function (v) { q[it.id] = v; mark(it); keepLocal(); refresh(); }, it.h));
+    c.appendChild(box(function () { return q[it.id]; }, function (v) { q[it.id] = v; warned = false; mark(it); keepLocal(); refresh(); }, it.h));
     setTimeout(function () { mark(it); }, 0);
     return c;
   }
@@ -246,6 +267,15 @@ Press 💾 Save to finish later.<br>
       return;
     }
     if (badx.length) { tab = "pack"; draw(); EF.notice("Give a number for each added item. / जोड़े गए item का number भरें।"); return; }
+    var looks = D.items.filter(function (it) { return odd(it); });
+    if (looks.length && !warned) {
+      warned = true;
+      var f = looks[0];
+      if (tabOf(f) !== tab) { tab = tabOf(f); draw(); } else { D.items.forEach(mark); }
+      EF.notice("Please check " + looks.length + " number(s) marked in orange (first: " + f.n + "), then press Send again. / नारंगी वाले number देखें, फिर Send दबाएँ।");
+      var fc = document.getElementById("l-" + f.id); if (fc) fc.scrollIntoView({ block: "center" });
+      return;
+    }
     var s = snapshot();
     EF.send({ f: "cnt", v: 1, k: D.k, day: D.day, l: s.l, x: s.x }, function () {
       // Keep what was just sent on this phone: opened again before the bot has it (up to ~30 s), the form shows it.
