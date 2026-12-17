@@ -113,8 +113,9 @@
     var K = D.view.k[kit] || { rows: [] }, today = D.view.today;
     var a = document.getElementById("asof");
     a.className = "asof" + (K.ok ? "" : " bad");
-    a.textContent = K.pp_at ? "As of Petpooja " + K.pp_at + (K.in_at ? " · last delivery " + K.in_at : "") +
-                              ". Sales after that are not taken off yet. / Petpooja " + K.pp_at + " के हिसाब से।" +
+    var from = K.src === "count" ? "the count of " : "Petpooja ", fromHi = K.src === "count" ? "count " : "Petpooja ";
+    a.textContent = K.pp_at ? "As of " + from + K.pp_at + (K.in_at ? " · last delivery " + K.in_at : "") +
+                              ". Sales after that are not taken off yet. / " + fromHi + K.pp_at + " के हिसाब से।" +
                               (K.stale ? " ⚠️ This is an old read. / यह पुराना है।" : "")
                             : "Petpooja not read yet. / Petpooja अभी पढ़ा नहीं गया।";
     var by = {}; K.rows.forEach(function (r) { by[r.i] = r; });
