@@ -92,6 +92,12 @@
   }
   function why(k, id) { return ((D.why || {})[k] || {}).send ? (D.why[k].send[id] || null) : null; }
   function answered() { return D.status === "will_send" || D.status === "changed"; }
+  function base(k, id) { return (D.last[k] || {})[id] || 0; }            // what EB said they send (or the ask)
+  function nEdits() {                                                    // edits not yet sent, after an answer
+    var n = 0;
+    K.forEach(function (kk) { Object.keys(lines[kk[0]]).forEach(function (id) { if ((lines[kk[0]][id] || 0) !== base(kk[0], id)) n += 1; }); });
+    return n;
+  }
 
   // ---- read: each number and why ----
   function viewCard(k, id) {
@@ -105,17 +111,11 @@
     b.appendChild(el("div", "warn"));
     c.appendChild(b);
     var side = el("div", "vside");
-    if (answered()) {
-      var q = lines[k][id] || 0, big = el("div", "vq", String(q)); side.appendChild(big);
-    } else {
-      side.appendChild(EF.qtyBox(lines[k][id] || 0, false, function (v) { lines[k][id] = v; warned = false; mark(k, id); save(); refresh(); }));
-    }
+    side.appendChild(EF.qtyBox(lines[k][id] || 0, false, function (v) { lines[k][id] = v; warned = false; mark(k, id); save(); refresh(); }));
     var ad = el("div", "askd", t2("asked ", "माँगा ") + a + " " + unit(id, a));
-    if (!answered()) {
-      var rs = el("a", "rs", t2("reset", "वापस")); rs.href = "#";
-      rs.onclick = function (e) { e.preventDefault(); lines[k][id] = a; save(); draw(); };
-      ad.appendChild(rs);
-    }
+    var rs = el("a", "rs", t2("reset", "वापस")); rs.href = "#";
+    rs.onclick = function (e) { e.preventDefault(); lines[k][id] = a; save(); draw(); };
+    ad.appendChild(rs);
     side.appendChild(ad);
     c.appendChild(side);
     setTimeout(function () { mark(k, id); }, 0);
@@ -171,7 +171,7 @@
       main.appendChild(el("h2", "", g[1]));
       ids.forEach(function (id) { main.appendChild(viewCard(tab, id)); });
     });
-    if (!answered()) {
+    if (true) {
       var add = el("div", "add addrow"), sel = el("select");
       sel.appendChild(new Option(t2("+ Add an item we did not ask for", "+ बिना माँगा item जोड़ें"), ""));
       D.items.forEach(function (it) { if (!((lines[tab][it.id] || 0) > 0 || was(tab, it.id) > 0)) sel.appendChild(new Option(it.n, it.id)); });
@@ -199,18 +199,24 @@
     refresh();
   }
   function refresh() {
-    var n = nChanged();
-    // never an empty text: Telegram refuses it with an error (EBI-3, 17 Dec 2026); hidden once answered
-    EF.mainButton(n ? "✅ Send with my changes (" + n + ") / बदलाव के साथ भेजेंगे" : "✅ Will send as asked / जैसा माँगा वैसा भेजेंगे",
-                  !answered(), onMain);
-    document.getElementById("foot").innerHTML = answered() ? "" :
+    var n = nChanged(), e = nEdits();
+    // never an empty text: Telegram refuses it with an error (EBI-3, 17 Dec 2026)
+    if (answered()) {
+      EF.mainButton("✅ Update what we send (" + e + ") / जो भेजेंगे वो बदलें", e > 0, onMain);
+    } else {
+      EF.mainButton(n ? "✅ Send with my changes (" + n + ") / बदलाव के साथ भेजेंगे" : "✅ Will send as asked / जैसा माँगा वैसा भेजेंगे",
+                    true, onMain);
+    }
+    document.getElementById("foot").innerHTML = answered() ?
+      t2("Already answered. If what you send is different, change the number with − and + and press Update. Your Send form starts from this list.",
+         "जवाब दे दिया है। अलग भेजना हो तो − और + से बदलें और Update दबाएँ। Send form इसी list से शुरू होगा।") :
       t2("Change a number with − and + if you will send a different number; what we asked stays below it. 0 = not sending it. Your Send form tomorrow starts from this list.",
          "अलग number भेजना हो तो − और + से बदलें; हमारी माँग नीचे लिखी रहेगी। 0 = नहीं भेजना। कल का Send form इसी list से शुरू होगा।");
     var tabs = document.getElementById("tabs").children;
     K.forEach(function (kk, i) { if (tabs[i]) tabs[i].textContent = kk[1] + " · " + count(kk[0]); });
   }
   // Telegram keeps the first handler given to its bottom button (EF.mainButton binds once): one handler
-  function onMain() { if (answered()) return; if (nChanged()) sendChange(); else sendOk(); }
+  function onMain() { if (answered()) { if (nEdits()) sendChange(); return; } if (nChanged()) sendChange(); else sendOk(); }
   function sendOk() { EF.send({ f: "plan", v: 2, ok: true }); }
   function sendChange() {
     var bad = EF.badNumbers();
