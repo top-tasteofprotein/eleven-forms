@@ -10,7 +10,10 @@
 (function () {
   "use strict";
   var FORMS = { eb: "eb-confirm/?m=live", ebtest: "eb-confirm/?m=test", send: "send/?f=send",
-                stk: "stock/?t=stock", wsv: "stock/?t=waste" };
+                stk: "stock/?t=stock", wsv: "stock/?t=waste", app: "app/?f=app" };
+  // EBI-6: the one pinned app. While it is in test only its own start opens it; on the founder's word APP_LIVE = true, and
+  // every older button opens the app too (it needs the inbox Worker that answers any start with the app's data).
+  var APP_LIVE = false, APP_PAGE = { send: "send", stk: "stock", wsv: "stock" };
   var tg = window.Telegram && window.Telegram.WebApp;
   var start = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) ||
               new URLSearchParams(location.search).get("tgWebAppStartParam") || "";
@@ -19,6 +22,10 @@
                (/^cnt_(HSR|BEL)$/.test(start) ? "count/?f=cnt" : "") ||
                (/^wst_WT?[0-9]{8}(HSR|BEL)[0-9]*$/.test(start) ? "waste/?f=wst" :
                (/^plan_L[0-9]{8}T?$/.test(start) ? "list/?f=plan" : ""));
+  if (/^app_[a-z]+$/.test(start)) target = "app/?f=app";
+  if (APP_LIVE && start && !/^eb/.test(start) && !/T[0-9]*$/.test(start))
+    target = "app/?f=app&p=" + (APP_PAGE[start] || (/^plan_/.test(start) ? "send" : /^cnt_/.test(start) ? "count" :
+             /^acc_/.test(start) ? "came" : /^wst_/.test(start) ? "shelf" : /^send_d/.test(start) ? "send" : ""));
   // "&_=" a fresh number each time: GitHub Pages lets phones keep a page 10 minutes, so a fixed page would not reach a
   // phone that opened the old one just before (17 Dec 2026). The form pages read only their own words (s, f, t, m).
   if (target) { location.replace(target + "&s=" + encodeURIComponent(start) + "&_=" + Date.now() + location.hash); return; }
