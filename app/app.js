@@ -42,10 +42,9 @@ const expiring = (k) => have(k).filter((id) => row(k, id).b.some((b) => b[0] && 
 const off = (k, id) => D.off[k][id] || null, isOff = (k, id) => !!off(k, id) && ["off", "wait", "was"].indexOf(off(k, id).s) >= 0;
 const offCount = (k) => Object.keys(D.off[k]).filter((id) => IT[id] && isOff(k, id)).length;
 const cur = () => D.sends.filter((s) => s.id === S.sid && s.k === S.k && s.status === "sent")[0], openSends = (k) => D.sends.filter((s) => s.k === k && s.status === "sent"), daySends = () => D.sends.filter((s) => D.list && s.day === D.list.day), todaySends = () => D.sends.filter((s) => s.day === D.today);
-// the live boxes that can still be ordered though what they need is off
+// the live boxes that cannot be made with these items out: they go off too (D.follow), or stay open until the team closes them
 const boxes = (k, more) => { const gone = {}; Object.keys(D.off[k]).filter((id) => isOff(k, id)).concat(more || []).forEach((id) => { gone[id] = 1; }); const hit = (l) => l.some((i) => gone[i]);
   return D.boxes[k].filter(([, fixed, opts, min]) => hit(fixed) || (min > 0 && opts.filter((o) => !hit(o)).length < min)).map((b) => b[0]); };
-const boxesOf = (k, id) => D.boxes[k].filter(([, fixed, opts]) => fixed.indexOf(id) >= 0 || opts.some((o) => o.indexOf(id) >= 0)).map((b) => b[0]);
 
 // ---- what is being filled, kept on the phone
 function keep() { try { localStorage.setItem(DRAFT, JSON.stringify({ at: Date.now(), day: D.today, test: !!D.test, f: F })); } catch (e) { /* private mode */ } }
@@ -156,9 +155,9 @@ const P = {
       (S.pack || D.pack ? "" : `<button class="ln" data-a="pack"><span>${t("Count packaging too (needed on Sundays)", "Packaging भी गिनें (रविवार को ज़रूरी)")}</span><span>⌄</span></button>`);
   },
   off() {
-    const k = S.k, q = S.q.trim().toLowerCase(), all = foods().filter((id) => D.sw[k][id] && (!q || IT[id].n.toLowerCase().indexOf(q) >= 0)), o = (id) => off(k, id), bx = boxes(k);
+    const k = S.k, q = S.q.trim().toLowerCase(), all = foods().filter((id) => D.sw[k][id] && (!q || IT[id].n.toLowerCase().indexOf(q) >= 0)), o = (id) => off(k, id);
     const red = (a, b) => `<br><u>${t(a, b)}</u>`;
-    const word = (id) => { const x = o(id), b = boxesOf(k, id).filter((y) => bx.indexOf(y) >= 0);
+    const word = (id) => { const x = o(id), b = (x && x.open) || [];
       if (x && x.s === "wait") return t("Going off, 1 to 2 minutes", "बंद हो रहा है, 1-2 मिनट"); if (x && x.s === "on") return x.why === "again" ? t("Not all back on yet. Trying again.", "सब चालू नहीं हुआ। फिर कोशिश हो रही है।") : t("Coming back on", "चालू हो रहा है");
       if (x && x.s === "fail") return `<u>${t("Did not work. Please do it in the Petpooja app.", "नहीं हुआ। Petpooja app में करें।")}</u>`;
       if (isOff(k, id)) return (x.s === "was" ? t("Was off already", "पहले से बंद था") : t(`Off${x.until ? " until " + x.until : ""}`, `${x.until ? x.until + " तक " : ""}बंद`)) + (x.why === "slip" ? red("It may be on sale again. Check the Petpooja app.", "शायद फिर चालू है। Petpooja app देखें।") : x.why === "part" ? red(`Still on: ${esc((x.bad || []).join(", "))}. Switch off in the Petpooja app.`, `अभी चालू: ${esc((x.bad || []).join(", "))}। Petpooja app में बंद करें।`) : "") + (b.length ? `<br><span class="pl wn">${esc(b.join(", "))}: ${t("can still be ordered", "अभी भी order हो सकता है")}</span>` : "");
@@ -212,7 +211,7 @@ const FOOT = {
 };
 
 function sheet() {
-  const x = S.sheet, k = S.k, no = btn("close", t("No", "नहीं"), "gh"), warn = (b) => b.length ? `<p class="box"><b>${esc(b.join(", "))}</b> ${t("can still be ordered after this. Check it in the Petpooja app.", "इसके बाद भी order हो सकता है। Petpooja app में देखें।")}</p>` : "";
+  const x = S.sheet, k = S.k, no = btn("close", t("No", "नहीं"), "gh"), warn = (b) => !b.length ? "" : D.follow ? `<p class="box">${t("These boxes cannot be made without it, so they go off too: ", "इनके बिना ये box नहीं बनेंगे, ये भी बंद होंगे: ")}<b>${esc(b.join(", "))}</b></p>` : `<p class="box"><b>${esc(b.join(", "))}</b> ${t("can still be ordered after this. Check it in the Petpooja app.", "इसके बाद भी order हो सकता है। Petpooja app में देखें।")}</p>`;
   const fresh = (l) => { const now = boxes(k); return boxes(k, l).filter((b) => now.indexOf(b) < 0); };
   if (x.k === "off") { const w = D.sw[k][x.ids[0]], m = [w[0] ? `${w[0]} ${w[0] === 1 ? "dish" : t("dishes", "dish")}` : "", w[1] ? `${w[1]} ${w[1] === 1 ? "extra" : t("extras", "extra")}` : ""].filter(Boolean).join(t(" and ", " और ")); return `<h4>${t(`Switch off ${nm(x.ids[0])}?`, `${nm(x.ids[0])} बंद करें?`)}</h4><p>${t(`${m} stop at ${KN[k]} on ${esc(D.apps[k])} for 24 hours. Then we ask if it has come.`, `${KN[k]} में ${esc(D.apps[k])} पर ${m} 24 घंटे बंद। फिर हम पूछेंगे, आया क्या।`)}</p>${warn(fresh(x.ids))}${btn("off", t("Yes, switch off", "हाँ, बंद करें"))}${no}`; }
   if (x.k === "on") return `<h4>${t(`Switch ${nm(x.ids[0])} back on?`, `${nm(x.ids[0])} फिर चालू करें?`)}</h4><p>${t(`It goes back on sale at ${KN[k]} on the apps.`, `${KN[k]} में apps पर फिर चालू होगा।`)}</p>${btn("on", t("It has come, switch on", "आ गया, चालू करें"))}${btn("on|wrong", t("Wrong item, it was never out", "गलत item, खत्म नहीं था"), "gh")}${no}`;
@@ -294,7 +293,7 @@ const X = {
     act("shelf", w0.id, { k, wid: w0.id, l }, () => { const w = D.shelf[k]; if (!w || w.id !== w0.id) return; w.lines.forEach(([i, kind, q]) => { const v = a[i + "~" + kind], x = row(k, i); let left = q; x.b = x.b.filter((b) => { if (b[0] && b[0] < D.today && !b[2] && left > 0) { left = round(left - b[1]); return false; } return true; }); if (v !== "x") x.b.push([v, q, 1]); x.n = sum(x.b.map((b) => b[1])); }); delete D.shelf[k]; }, X.home0);
   },
   setd(id, d) { const k = S.k, q = sum(row(k, id).b.filter((b) => !b[2]).map((b) => b[1])); act("date", k + "|" + id, { k, i: id, q, ub: d }, () => { const x = row(k, id); x.b = x.b.filter((b) => b[2]).concat([[d, q, 1]]).sort((a, b) => (a[0] || "9") < (b[0] || "9") ? -1 : 1); }, () => { S.open = null; }); },
-  off() { const k = S.k, l = S.sheet.ids; act("off", k, { k, i: l }, (w) => l.forEach((i) => { D.off[k][i] = { s: w.ok && Date.now() - w.at > 5000 ? "off" : "wait" }; }), () => { S.sheet = null; }); play(); },
+  off() { const k = S.k, l = S.sheet.ids; const open = D.follow ? [] : boxes(k, l); act("off", k, { k, i: l }, (w) => l.forEach((i) => { D.off[k][i] = w.ok && Date.now() - w.at > 5000 ? { s: "off", open } : { s: "wait" }; }), () => { S.sheet = null; }); play(); },
   on(wrong) { const k = S.k, l = S.sheet.ids; act("on", k, { k, i: l, wrong: wrong === "wrong" }, (w) => l.forEach((i) => { if (w.ok && Date.now() - w.at > 5000) delete D.off[k][i]; else D.off[k][i] = { s: "on" }; }), () => { S.sheet = null; }); play(); }
 };
 const play = () => { if (BASE.test) [6000, 12000, 20000].forEach((ms) => setTimeout(() => { rebuild(); if (quiet()) draw(); }, ms)); };      // in test no bot switches anything: the page plays it
