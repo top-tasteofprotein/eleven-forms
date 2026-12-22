@@ -8,7 +8,7 @@
 const tg = window.Telegram && window.Telegram.WebApp, INBOX = ((window.ELEVEN && window.ELEVEN.INBOX) || "").replace(/\/$/, "");
 const root = document.getElementById("root"), KN = { HSR: "HSR", BEL: "Bellandur" }, KS = ["HSR", "BEL"];
 let BASE = null, D = null, IT = {}, FOUNDER = false, ME = "", LANG = "en", timer = 0, toastT = 0;
-const S = { role: "", page: "home", k: "HSR", tab: "in", q: "", sheet: null, open: null, skip: false, pack: false, toast: "", hist: [], err: "", sure: "", tried: false, sid: "" };
+const S = { wk: 0, rk: "ALL", more: "", role: "", page: "home", k: "HSR", tab: "in", q: "", sheet: null, open: null, skip: false, pack: false, toast: "", hist: [], err: "", sure: "", tried: false, sid: "" };
 // The taps on their way: [{id, a, ref, at, apply, ok}]. What the page shows is always the bot's last word (BASE) with these
 // played on top, in order: a tap that fails is taken out and only its own change goes. `ref`: what it belongs to (a kitchen, a
 // list, a delivery, a card). In test the bot changes nothing, so a tap that went through stays on top (ok).
@@ -20,7 +20,7 @@ const ICON = { home: "M3 11l9-8 9 8M5 9.5V20h5v-6h4v6h5V9.5", back: "M15 5l-7 7 
   send: "M2 6h12v10H2zM14 9h4l4 4v3h-8M6.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", power: "M12 3v8M6.5 6.5a8 8 0 1 0 11 0",
   count: "M9 6h11M9 12h11M9 18h11M3.5 6l1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2", bun: "M3 12c0-4.5 4-7 9-7s9 2.5 9 7c0 1-.6 1.6-1.5 1.6h-15C3.6 13.6 3 13 3 12zM4 14c.3 3 3 5 8 5s7.700-2 8-5M8 9.500h.1M12 8h.1M15.500 10h.1",
   tub: "M5 8h14l-1.500 12h-11zM4 5h16v3H4zM9 12h6", cake: "M4 20h16M5 20v-8h14v8M5 15c2 1.600 3.500-.6 5 .4s3 1 4.500 0S17.500 16 19 15M12 12V7M12 4v.5", bark: "M5 4h14v16H5zM5 9.300h14M5 14.600h14M12 4v16",
-  box: "M5 8h14l-1 13H6zM9 11V6a3 3 0 0 1 6 0v5" };
+  box: "M5 8h14l-1 13H6zM9 11V6a3 3 0 0 1 6 0v5", chart: "M4 20h16M7 20v-7M12 20V5M17 20v-10" };
 const ico = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
 const GR = [["berliner", "Berliner and donut"], ["slice", "Slices"], ["bento", "Bento cakes"], ["600g", "600 g cakes"], ["other", "Brownies and barks"], ["filling", "Fillings, in tubs"], ["packaging", "Packaging"]];
 const FOOD = GR.slice(0, 6), GI = { berliner: "bun", filling: "tub", slice: "cake", bento: "cake", "600g": "cake", other: "bark", packaging: "box" };
@@ -33,6 +33,7 @@ const dt = (s) => new Date(s + "T12:00:00Z"), add = (s, n) => new Date(+dt(s) + 
 const dn = (s) => { const d = dt(s), g = gap(s, D.today); return g > 60 || g < -60 ? `${d.getUTCDate()} ${MO[d.getUTCMonth()]} ${d.getUTCFullYear()}` : g > 6 || g < -6 ? `${d.getUTCDate()} ${MO[d.getUTCMonth()]}` : `${(LANG === "hi" ? WH : WD)[d.getUTCDay()]} ${d.getUTCDate()}`; };
 const full = (s) => { const d = dt(s); return `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MO[d.getUTCMonth()]}`; };
 const UN = { piece: ["piece", "pieces"], tub: ["tub", "tubs"], packet: ["packet", "packets"], roll: ["roll", "rolls"] }, unit = (id, q) => (UN[IT[id].u] || UN.piece)[q === 1 ? 0 : 1];
+const rs = (x) => "₹" + Number(x || 0).toLocaleString("en-IN"), sees = () => !!(D.report && D.report.weeks.length && (D.report.eb || FOUNDER));      // the week report: EB's own people once the founder says so
 const ids = (g) => D.items.filter((x) => x[2] === g).map((x) => x[0]), foods = () => [].concat(...FOOD.map(([g]) => ids(g))), half = (id) => IT[id].u === "tub";
 
 // ---- what a kitchen has
@@ -42,7 +43,8 @@ const expiring = (k) => have(k).filter((id) => row(k, id).b.some((b) => b[0] && 
 const off = (k, id) => D.off[k][id] || null, isOff = (k, id) => !!off(k, id) && ["off", "wait", "was"].indexOf(off(k, id).s) >= 0;
 const offCount = (k) => Object.keys(D.off[k]).filter((id) => IT[id] && isOff(k, id)).length;
 const own = (k) => (D.came && D.came[k]) || null, isOwn = (s) => !!s && String(s.id).indexOf("came:") === 0;   // EB never tapped Sent: the kitchen writes what came
-const cur = () => { const o = own(S.k); return o && o.id === S.sid ? o : D.sends.filter((s) => s.id === S.sid && s.k === S.k && s.status === "sent")[0]; }, openSends = (k) => D.sends.filter((s) => s.k === k && s.status === "sent"), daySends = () => D.sends.filter((s) => D.list && s.day === D.list.day && !s.own), todaySends = () => D.sends.filter((s) => s.day === D.today);
+const cur = () => { const o = own(S.k); return o && o.id === S.sid ? o : D.sends.filter((s) => s.id === S.sid && s.k === S.k && s.status === "sent")[0]; }, openSends = (k) => D.sends.filter((s) => s.k === k && s.status === "sent"), sentTo = (k) => D.sends.filter((s) => D.list && s.day === D.list.day && s.k === k), isToday = () => !!D.list && D.list.day === D.today && !!(D.sends_on || D.test),
+  asks = (k) => !!D.list && D.list.lines[k].some((x) => x[1] > 0 || x[2] > 0), toSend = () => isToday() ? KS.filter((k) => asks(k) && !sentTo(k).length) : [], todaySends = () => D.sends.filter((s) => s.day === D.today);
 // the live boxes that cannot be made with these items out: they go off too (D.follow), or stay open until the team closes them
 const boxes = (k, more) => { const gone = {}; Object.keys(D.off[k]).filter((id) => isOff(k, id)).concat(more || []).forEach((id) => { gone[id] = 1; }); const hit = (l) => l.some((i) => gone[i]);
   return D.boxes[k].filter(([, fixed, opts, min]) => hit(fixed) || (min > 0 && opts.filter((o) => !hit(o)).length < min)).map((b) => b[0]); };
@@ -55,7 +57,6 @@ function lines(k) {                                               // EB's number
   const L = D.list, key = L.id + "|" + k; if (!F.send[key]) F.send[key] = {}; const ch = F.send[key];
   return L.lines[k].map(([id, asked, said, why]) => { const c = ch[id] || {}; return { id, asked, said, why, q: c.q == null ? said : c.q, ub: c.ub || (IT[id] && IT[id].l && IT[id].g !== "packaging" ? add(L.day, Math.max(IT[id].l, 1) - 1) : null) }; }).filter((x) => IT[x.id]);
 }
-const edits = () => KS.reduce((a, k) => a + lines(k).filter((x) => x.q !== (D.list.status === "posted" ? x.asked : x.said)).length, 0);
 const pieces = (ls) => { const a = ls.filter((x) => x.q > 0 && IT[x.id] && IT[x.id].g !== "packaging"), p = sum(a.filter((x) => IT[x.id].u === "piece").map((x) => x.q)), tub = sum(a.filter((x) => IT[x.id].u === "tub").map((x) => x.q));
   return `${a.length} ${a.length === 1 ? "item" : t("items", "item")}, ${p} ${p === 1 ? t("piece", "पीस") : t("pieces", "पीस")}${tub ? ` + ${tub} ${tub === 1 ? "tub" : "tubs"}` : ""}`; };
 const sentLines = (s) => s.lines.map(([id, q, ub]) => ({ id, q, ub }));
@@ -70,7 +71,7 @@ function rebuild() { D = copy(BASE); index(); W.forEach((w) => { try { if (w.app
 function onway() { try { localStorage.setItem(ONWAY, JSON.stringify(W.filter((w) => !w.ok).map((w) => ({ id: w.id, a: w.a, ref: w.ref, at: w.at })))); } catch (e) { /* private mode */ } }
 function wipe(w) {                                                // the bot has it: only now what was filled goes from the phone
   if (w.a === "count") { delete F.cnt[w.ref]; delete F.ub[w.ref]; } if (w.a === "came") { delete F.got[w.ref]; delete F.gsig[w.ref]; } if (w.a === "shelf") delete F.keep[w.ref];
-  if (w.a === "will" || w.a === "sent") KS.forEach((k) => { delete F.send[w.ref + "|" + k]; }); keep();
+  if (w.a === "sent") delete F.send[w.ref.slice(0, -3) + "|" + w.ref.slice(-3)]; keep();                // its ref: the list and the kitchen
 }
 function act(a, ref, body, apply, then) {
   const w = { id: newId(), a, ref, at: Date.now(), apply }, page = S.page; W.push(w); onway(); rebuild(); if (then) then(); draw(S.page !== page);
@@ -124,12 +125,13 @@ const basis = (k) => { const s = D.stock[k]; if (!s.at || busy("count", k)) retu
 const P = {
   home() { return eb() ? ebHome() : kHome(); },
   send() {
-    const L = D.list, k = S.k, sent = daySends(); if (!L) return `<div class="cd">${t("No list yet. It comes every night at 22:00.", "अभी list नहीं है। रोज़ रात 22:00 पर आती है।")}</div>`;
-    if (sent.length) { const s = sent.filter((x) => x.k === k); return two("kit", k) + (s.length ? s.map((x) => `<p class="ex">${busy("sent", L.id) ? "Sending…" : `Sent ${esc(x.at)}`}</p><div class="ls">${sentLines(x).map((l) => `<div class="it">${pic(l.id)}<div><span class="nm">${nm(l.id)}</span>${l.ub ? `<span class="pl">${t("use by " + dn(l.ub), dn(l.ub) + " तक")}</span>` : ""}${x.got[l.id] ? `<span class="pl bd">${t("came", "आया")} ${x.got[l.id][0]}${x.got[l.id][1] ? `, ${x.got[l.id][1]} ${t("damaged", "खराब")}` : ""}</span>` : ""}</div><div class="qn">${l.q}<small>${unit(l.id, l.q)}</small></div></div>`).join("")}</div>`).join("") : `<div class="cd">${t("Nothing was sent here today.", "आज यहाँ कुछ नहीं भेजा।")}</div>`); }
+    const L = D.list, k = S.k; if (!L) return `<div class="cd">${t("No list yet. It comes every night at 22:00.", "अभी list नहीं है। रोज़ रात 22:00 पर आती है।")}</div>`;
+    const sent = sentTo(k), can = isToday(), head = (x) => sentTo(x).length ? `${KN[x]} ✓` : `${KN[x]}, ${lines(x).filter((l) => l.q > 0).length}`;
+    if (sent.length) return two("kit", k, head) + sent.map((x) => `<p class="ex">${x.own ? "Our kitchen wrote what came." : busy("sent", L.id + k) ? "Sending…" : `Sent ${esc(x.at)}.${x.quick ? " The numbers are the ones on our list." : ""}`}</p><div class="ls">${sentLines(x).map((l) => `<div class="it">${pic(l.id)}<div><span class="nm">${nm(l.id)}</span>${l.ub ? `<span class="pl">use by ${dn(l.ub)}</span>` : ""}${x.got[l.id] ? `<span class="pl bd">came ${x.got[l.id][0]}${x.got[l.id][1] ? `, ${x.got[l.id][1]} damaged` : ""}</span>` : ""}</div><div class="qn">${l.q}<small>${unit(l.id, l.q)}</small></div></div>`).join("")}</div>`).join("");
     const ls = lines(k), skip = L.skip[k] || {}, sk = Object.keys(skip).filter((i) => IT[i]);
-    return two("kit", k, (x) => `${KN[x]}, ${lines(x).filter((l) => l.q > 0).length}`) + (L.off.indexOf(k) >= 0 ? `<div class="cd">${t("No list for this kitchen today.", "आज इस kitchen की list नहीं है।")}</div>` : "") +
-      `<p class="ex" style="margin:0 2px 4px">${t(`Reach ${KN[k]} by ${esc(D.reach[k])}. Use-by days are filled in.`, `${KN[k]} में ${esc(D.reach[k])} तक पहुँचाएँ। तारीखें भरी हुई हैं।`)}</p>` +
-      GR.map(([g, l]) => { const a = ls.filter((x) => IT[x.id].g === g); return a.length ? `<h3>${l}</h3><div class="ls">${a.map((x) => `<div class="it sp ${x.q !== x.asked ? "cg" : ""}">${pic(x.id)}<span class="nm">${nm(x.id)}</span><div><span class="why">${esc(t(x.why[0], x.why[1]))}${x.why[2] ? `${x.why[0] ? ", " : ""}<u>${esc(t(x.why[2], x.why[3]))}</u>` : ""}</span>${x.ub ? `<button class="pl" data-a="ask|${x.id}">${t("use by " + dn(x.ub), dn(x.ub) + " तक")}</button>` : ""}</div>${step("snd", x.id, x.q, `${t("we asked", "माँगा")} ${x.asked}`)}${S.open === x.id ? days("sub", x.id, x.ub, t("Use-by day of these pieces", "इन पीस की तारीख")) : ""}</div>`).join("")}</div>` : ""; }).join("") +
+    return two("kit", k, head) + (L.off.indexOf(k) >= 0 ? `<div class="cd">${t("No list for this kitchen today.", "आज इस kitchen की list नहीं है।")}</div>` : "") +
+      `<p class="ex" style="margin:0 2px 4px">${can ? `Reach ${KN[k]} by ${esc(D.reach[k])}. Change what is different, then tap Sent below.` : `What ${KN[k]} needs on ${full(L.day)}, by ${esc(D.reach[k])}.`}</p>` +
+      GR.map(([g, l]) => { const a = ls.filter((x) => IT[x.id].g === g); return a.length ? `<h3>${l}</h3><div class="ls">${a.map((x) => `<div class="it sp ${x.q !== x.asked ? "cg" : ""}">${pic(x.id)}<span class="nm">${nm(x.id)}</span><div><span class="why">${esc(t(x.why[0], x.why[1]))}${x.why[2] ? `${x.why[0] ? ", " : ""}<u>${esc(t(x.why[2], x.why[3]))}</u>` : ""}</span>${x.ub && can ? `<button class="pl" data-a="ask|${x.id}">use by ${dn(x.ub)}</button>` : ""}</div>${can ? step("snd", x.id, x.q, `we asked ${x.asked}`) : `<div class="qn">${x.asked}<small>${unit(x.id, x.asked)}</small></div>`}${S.open === x.id ? days("sub", x.id, x.ub, t("Use-by day of these pieces", "इन पीस की तारीख")) : ""}</div>`).join("")}</div>` : ""; }).join("") +
       (sk.length ? `<button class="ln" data-a="skip"><span>${t("Not needed", "नहीं चाहिए")} (${sk.length})</span><span>${S.skip ? "⌃" : "⌄"}</span></button>${S.skip ? `<div class="ls" style="margin-top:8px">${sk.map((i) => `<div class="it one"><div><span class="nm">${nm(i)}</span><span class="why">${esc(t(skip[i][0], skip[i][1]))}</span></div></div>`).join("")}</div>` : ""}` : "");
   },
   stock() {
@@ -139,11 +141,34 @@ const P = {
     let body = "";
     if (tab === "in") body = grp(have(k));
     if (tab === "old") body = expiring(k).length ? (guess(k) ? `<p class="ex">${mine ? t("Yellow days are a guess. Look at the box and set the right day.", "पीली तारीखें अंदाज़ा हैं। Box देखकर सही तारीख डालें।") : "Yellow days are a guess from old deliveries. The kitchen checks the box."}</p>` : "") + grp(expiring(k)) : `<p class="ex">${t("Nothing is expiring today.", "आज कुछ expire नहीं हो रहा।")}</p>`;
-    if (tab === "out") { const L = D.list, on = L && !daySends().length ? L.lines[k].reduce((o, x) => { o[x[0]] = x[2]; return o; }, {}) : {}, way = {}; openSends(k).forEach((s) => s.lines.forEach(([id, q]) => { way[id] = q; }));
+    if (tab === "out") { const L = D.list, on = L && !sentTo(k).length ? L.lines[k].reduce((o, x) => { o[x[0]] = x[2]; return o; }, {}) : {}, way = {}; openSends(k).forEach((s) => s.lines.forEach(([id, q]) => { way[id] = q; }));
       body = `<div class="ls" style="margin-top:14px">${done(k).map((id) => `<div class="it">${pic(id)}<span class="nm">${nm(id)}</span>${way[id] ? `<span class="pl ok">${way[id]} ${t("on the way", "रास्ते में")}</span>` : on[id] ? `<span class="pl ok">${on[id]} ${t(L.day === D.today ? "coming today" : "coming " + dn(L.day), "आ रहे हैं")}</span>` : `<span class="pl">${t("not on the list", "list में नहीं")}</span>`}</div>`).join("")}</div>`; }
     if (tab === "pack") body = `<h3>Packaging</h3><div class="ls">${ids("packaging").map((id) => `<div class="it">${pic(id)}<span class="nm">${nm(id)}</span><div class="qn ${n(k, id) ? "" : "no"}">${n(k, id)}<small>${unit(id, n(k, id))}</small></div></div>`).join("")}</div>`;
     return (eb() ? two("kit", k) : "") + `<div class="tri">${tri(k, 1)}</div><p class="ex">${basis(k)}</p>${body}` +
       (tab === "in" ? `<button class="ln" data-a="filt|pack"><span>Packaging</span><span>›</span></button>${eb() ? `<button class="ln" data-a="go|week"><span>Last 7 days: sent, sold, thrown</span><span>›</span></button>` : D.guide ? `<button class="ln" data-a="guide"><span>${t("How to pack the combos", "Combo कैसे pack करें")}</span><span>›</span></button>` : ""}` : "");
+  },
+  report() {
+    const W_ = D.report.weeks, w = W_[S.wk] || W_[0]; if (!w) return `<div class="cd">The first report comes with the first day we have recorded.</div>`;
+    const k = S.rk, r = w.k[k], so = w.last < w.to, inWeek = `${full(w.from)} to ${full(so ? w.last : w.to)}${so ? ", so far" : ""}`, P1 = (id) => IT[id] && IT[id].u === "piece";
+    const seg = (a, now, act) => `<div class="tb n${a.length}">${a.map(([v, l]) => `<button data-a="${act}|${v}" aria-pressed="${v === now}">${l}</button>`).join("")}</div>`;
+    const bar = (v, c) => `<span class="br"><i class="${c || ""}" style="width:${Math.max(2, Math.min(100, v))}%"></i></span>`;
+    const when = (d) => k === "ALL" ? KS.map((x) => [KN[x], w.k[x].days.filter((y) => y[0] === d)[0][5]]).filter((x) => x[1]).map((x) => `${x[0]} ${x[1]}`).join(", ") : w.k[k].days.filter((y) => y[0] === d)[0][5];
+    const day = ([d, out, ask, ok, more, , state, lo, hi]) => `<div class="dy"><div class="kv"><b>${full(d)}</b><b class="${out == null ? "" : "bdt"}">${out == null ? "–" : out + "% out"}</b></div>${out == null ? "" : bar(out, "bd")}<small>${out != null && hi - lo >= 15 && state === "ok" ? `${hi}% before the delivery, ${lo}% after. ` : ""}${state === "ok" ? `We asked for ${ask} pieces, ${ok} came${more ? `, ${more} more not asked for` : ""}. Written at ${esc(when(d))}.` : state === "nolist" ? "No list went out for this day." : state === "wait" ? `We asked for ${ask} pieces. Not come yet.` : `We asked for ${ask} pieces. <u>Nobody wrote what came.</u>`}</small></div>`;
+    const WHY = { late: ["Before the delivery was checked in"], norec: ["Asked for, nobody wrote that it came"], short: ["Asked for, did not come or came short"], sold: ["Came, then finished"], ours: ["Not on our list", "our part"] };
+    const why = Object.keys(WHY).filter((c) => r.why[c] || r.cost[c]).sort((a, b) => (r.why[b] || 0) - (r.why[a] || 0)).map((c) => `<div class="dy"><div class="kv"><span>${WHY[c][0]}${WHY[c][1] ? ` <span class="pl">${WHY[c][1]}</span>` : ""}</span><b>${r.why[c] ? r.why[c] + "%" : "under 1%"}</b></div>${bar(100 * (r.why[c] || 0) / Math.max(r.out, 1), c === "ours" ? "" : "bd")}${r.cost[c] ? `<small>${rs(r.cost[c])} of the sales missed</small>` : ""}</div>`).join("");
+    const TW = { unasked: "sent, but not on our list", over: "sent more than we asked", asked: "on our list, did not sell", before: "came before our list began", other: "damaged or other" }, tw = {}; r.thrown.forEach(([id, q, c]) => { const x = tw[c] || (tw[c] = [0, 0]); x[P1(id) ? 0 : 1] = round(x[P1(id) ? 0 : 1] + q); });
+    const amount = ([p, b]) => [p ? `${p} ${p === 1 ? "piece" : "pieces"}` : "", b ? `${b} ${b === 1 ? "tub" : "tubs"}` : ""].filter(Boolean).join(", "), all = Object.keys(tw).reduce((a, c) => [round(a[0] + tw[c][0]), round(a[1] + tw[c][1])], [0, 0]);
+    const B = D.report.bake.filter(([id]) => IT[id]).map(([id, a, b]) => [id, k === "BEL" ? 0 : a, k === "HSR" ? 0 : b]).filter((x) => x[1] + x[2] >= 0.3), per = (x) => x >= 0.95 ? `${Math.round(x * 10) / 10} a day` : `${Math.max(1, Math.round(x * 7))} a week`;
+    return (W_.length > 1 ? seg(W_.map((x, i) => [i, i ? "Last week" : "This week"]), S.wk || 0, "wk") : "") + seg([["ALL", "Both"], ["HSR", "HSR"], ["BEL", "Bellandur"]], k, "rk") + `<p class="ex" style="margin:0 2px 8px">${inWeek}</p>` +
+      `<div class="cd now"><div class="hx"><strong>${r.out == null ? "–" : r.out + "%"}</strong><div><b>of the menu was out of stock</b><small>${r.pop == null ? "" : `and ${r.pop}% of what customers usually buy`}</small></div></div><div class="hr"></div><div class="tri"><div class="bd"><strong>${r.md ? rs(r.missed[1]) : "–"}</strong><small>sales missed, at least</small></div><div><strong>${r.md ? rs(r.sold[1]) : "–"}</strong><small>sold</small></div><div class="wn"><strong>${all[0] || 0}</strong><small>pieces thrown</small></div></div>${r.md < r.days.length ? `<small class="ft2">${r.md ? `Money is for ${r.md === 1 ? "the 1 day" : `the ${r.md} days`} whose sales are in.` : "Sales are read every morning for the day before."}</small>` : ""}</div>` +
+      (r.help.length ? `<h3>What would help most</h3><div class="cd"><ol class="hp">${r.help.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div>` : "") +
+      `<h3>Day by day</h3><div class="cd">${r.days.map(day).join("")}</div>` + (why ? `<h3>Why it was out of stock</h3><div class="cd">${why}</div>` : "") +
+      (r.top.length ? `<h3>What cost the most sales</h3><div class="ls">${r.top.slice(0, S.more === "top" ? 8 : 4).filter((x) => IT[x[0]]).map(([id, q, v, c, o]) => `<div class="it">${pic(id)}<div><span class="nm">${nm(id)}</span><span class="why">out ${o}% of the time: ${WHY[c][0].toLowerCase()}</span></div><div class="qn sm">${rs(v)}</div></div>`).join("")}</div>${r.top.length > 4 && S.more !== "top" ? `<button class="ln" data-a="more|top"><span>Show ${r.top.length - 4} more</span><span>⌄</span></button>` : ""}` : "") +
+      `<h3>Thrown, and why</h3><div class="cd">${r.thrown.length ? ["unasked", "over", "asked", "other", "before"].filter((c) => tw[c]).map((c) => `<div class="kv tr"><span>${TW[c]}</span><b class="${c === "unasked" || c === "over" ? "bdt" : ""}">${amount(tw[c])}</b></div>`).join("") + (r.tv ? `<small class="ft2">${rs(r.tv)} at menu price, without the tubs.</small>` : "") : "Nothing was marked as thrown."}</div>${r.thrown.length ? (S.more === "thr" ? `<div class="ls" style="margin-top:8px">${r.thrown.filter((x) => IT[x[0]]).map(([id, q, c]) => `<div class="it">${pic(id)}<div><span class="nm">${nm(id)}</span><span class="why">${TW[c]}</span></div><div class="qn">${q}${half(id) ? `<small>${unit(id, q)}</small>` : ""}</div></div>`).join("")}</div>` : `<button class="ln" data-a="more|thr"><span>See each item</span><span>⌄</span></button>`) : ""}` +
+      (B.length ? `<h3>What the ${k === "ALL" ? "two kitchens need" : "kitchen needs"}, at the usual rate</h3><div class="ls">${B.slice(0, S.more === "bake" ? 40 : 6).map(([id, a, b]) => `<div class="it">${pic(id)}<div><span class="nm">${nm(id)}</span>${k === "ALL" ? `<span class="why">HSR ${per(a)}, Bellandur ${per(b)}</span>` : ""}</div><div class="qn sm">${per(a + b)}</div></div>`).join("")}</div>${B.length > 6 && S.more !== "bake" ? `<button class="ln" data-a="more|bake"><span>Show all ${B.length}</span><span>⌄</span></button>` : ""}` : "") +
+      (r.never.length ? `<h3>On the menu, not sent for 2 weeks</h3><div class="cd">${esc(r.never.join(", "))}<small class="ft2">Send one, or we take it off the menu.</small></div>` : "") +
+      `<button class="ln" data-a="go|week|${k === "ALL" ? "HSR" : k}"><span>Item by item: sent, sold, thrown</span><span>›</span></button><button class="ln" data-a="more|how"><span>How this is counted</span><span>⌄</span></button>` +
+      (S.more === "how" ? `<div class="cd" style="margin-top:8px"><small class="ft2" style="margin:0">A dessert is out when an item it needs has none on the shelf. New stock counts from the moment our kitchen writes that it came. ${r.menu} desserts are counted; the ones you no longer make are not. Late evening hours weigh more, because customers order more then.<br><br>Sales missed: what each dessert sells on an average December day, for the hours it was out, at menu price. Customers who left because too little was there are not in it, so the real number is higher.<br><br>Recorded in ${r.rec[4]} ${r.rec[4] === 1 ? "day" : "days"}: our list ${r.rec[0]}, "Sent" from EB ${r.rec[1]}, what came ${r.rec[2]}, stock counts ${r.rec[3]}${k === "ALL" ? " (of both kitchens)" : ""}.</small></div>` : "");
   },
   week() {
     const w = D.week[S.k] || {}, v = (x) => x == null ? "–" : x, a = Object.keys(w).filter((i) => IT[i]).sort((x, y) => (w[y][2] || 0) - (w[x][2] || 0) || (w[y][1] || 0) - (w[x][1] || 0));
@@ -175,7 +200,7 @@ const P = {
     const bad = mine && s.unread && s.unread.length ? `<p class="ex" style="margin:0 2px 8px"><u>${t("Not read, please add below: ", "नहीं पढ़ पाया, नीचे जोड़ें: ")}${esc(s.unread.join(", "))}</u></p>` : "";
     const rest = D.items.filter((x) => !(x[0] in g)), plus = `<h3>${t("Something else came?", "और कुछ आया?")}</h3>${more.length ? `<div class="ls">${more.map((id) => `<div class="it sp cg">${pic(id)}<span class="nm">${nm(id)}</span><div></div>${step("got", id, g[id][0], t("not in the list", "list में नहीं था"))}</div>`).join("")}</div>` : ""}<select class="sr" data-d="addGot" aria-label="${t("Add an item", "Item जोड़ें")}"><option value="">${t("+ Add an item", "+ Item जोड़ें")}</option>${rest.map((x) => `<option value="${x[0]}">${esc(x[1])}</option>`).join("")}</select>`;
     if (mine) return `<p class="ex" style="margin:0 2px 8px">${head}</p>${bad}<div class="ls">${sentLines(s).map((l) => `<div class="it sp ${g[l.id][0] !== l.q ? "cg" : ""}">${pic(l.id)}<span class="nm">${nm(l.id)}</span><div>${l.ub ? `<span class="pl">${t("use by " + dn(l.ub), dn(l.ub) + " तक")}</span>` : ""}</div>${step("got", l.id, g[l.id][0], `${s.typed ? t("you wrote", "आपने लिखा") : t("we asked", "हमने माँगा")} ${l.q}`)}</div>`).join("")}</div>${plus}`;
-    return `<p class="ex" style="margin:0 2px 8px">${t(`EB sent this ${s.day === D.today ? "at " + s.at : "on " + dn(s.day)}. Change only what is different.`, `EB ने ${s.day === D.today ? s.at + " पर" : dn(s.day) + " को"} भेजा। जो अलग है वही बदलें।`)}</p><div class="ls">${sentLines(s).map((l) => { const [q, d] = g[l.id], m = round(l.q - q - d); return `<div class="it sp ${q !== l.q || d ? "cg" : ""}">${pic(l.id)}<span class="nm">${nm(l.id)}</span><div>${l.ub ? `<span class="pl">${t("use by " + dn(l.ub), dn(l.ub) + " तक")}</span>` : ""}${m > 0 ? `<span class="pl bd">${m} ${t("missing", "कम")}</span>` : m < 0 ? `<span class="pl wn">${-m} ${t("extra", "ज़्यादा")}</span>` : ""}${d ? `<span class="pl bd">${d} ${t("damaged", "खराब")}</span>` : ""}</div>${step("got", l.id, q, `${t("sent", "भेजा")} ${l.q}`)}${q < l.q ? `<div class="tb full" style="margin:2px 0 0"><button data-a="dmg|${l.id}|0" aria-pressed="${!d}">${t("Did not come", "आया नहीं")}</button><button data-a="dmg|${l.id}|1" aria-pressed="${!!d}">${t("Came damaged", "खराब आया")}</button></div>` : ""}</div>`; }).join("")}</div>${plus}`;
+    return `<p class="ex" style="margin:0 2px 8px">${s.quick ? t(`It left EB ${s.day === D.today ? "at " + s.at : "on " + dn(s.day)}. These are the numbers we asked for: change every one that is different.`, `EB से ${s.day === D.today ? s.at + " पर" : dn(s.day) + " को"} निकला। ये हमारे माँगे हुए number हैं: जो अलग आया उसे बदलें।`) : t(`EB sent this ${s.day === D.today ? "at " + s.at : "on " + dn(s.day)}. Change only what is different.`, `EB ने ${s.day === D.today ? s.at + " पर" : dn(s.day) + " को"} भेजा। जो अलग है वही बदलें।`)}</p><div class="ls">${sentLines(s).map((l) => { const [q, d] = g[l.id], m = round(l.q - q - d); return `<div class="it sp ${q !== l.q || d ? "cg" : ""}">${pic(l.id)}<span class="nm">${nm(l.id)}</span><div>${l.ub ? `<span class="pl">${t("use by " + dn(l.ub), dn(l.ub) + " तक")}</span>` : ""}${m > 0 ? `<span class="pl bd">${m} ${t("missing", "कम")}</span>` : m < 0 ? `<span class="pl wn">${-m} ${t("extra", "ज़्यादा")}</span>` : ""}${d ? `<span class="pl bd">${d} ${t("damaged", "खराब")}</span>` : ""}</div>${step("got", l.id, q, `${s.quick ? t("we asked", "हमने माँगा") : t("sent", "भेजा")} ${l.q}`)}${q < l.q ? `<div class="tb full" style="margin:2px 0 0"><button data-a="dmg|${l.id}|0" aria-pressed="${!d}">${t("Did not come", "आया नहीं")}</button><button data-a="dmg|${l.id}|1" aria-pressed="${!!d}">${t("Came damaged", "खराब आया")}</button></div>` : ""}</div>`; }).join("")}</div>${plus}`;
   },
   shelf() {
     const w = D.shelf[S.k]; if (!w) return `<div class="cd">${t("Nothing to take off.", "हटाने को कुछ नहीं।")}</div>`;
@@ -183,15 +208,18 @@ const P = {
   }
 };
 function ebHome() {
-  const L = D.list, sent = daySends(), day = todaySends(), mine = L && !sent.length ? L : null, today = L && L.day === D.today;
-  const st = (s) => s.status === "sent" ? `<span class="pl ${s.late ? "wn" : ""}">${s.late ? "Not come yet" : "On the way"}</span>` : s.status === "received" ? (Object.keys(s.got).length ? `<span class="pl wn">${Object.keys(s.got).length} different</span>` : `<span class="pl ok">All came ${esc(s.got_at)}</span>`) : `<span class="pl">Not confirmed</span>`;
-  const sentCard = (a, go) => `<h3>${busy("sent", L && L.id) ? "Sending…" : a.every((s) => s.own) ? "Came today, written by our kitchen" : `Sent today, ${esc(a.filter((s) => !s.own)[0].at)}`}</h3><div class="cd">${a.map((s) => `<div class="kv"><div><b>${KN[s.k]}</b><small>${pieces(sentLines(s))}</small></div>${st(s)}</div>`).join('<div class="hr"></div>')}${go ? `<div class="gap"></div>${btn("go|send", "See the list", "gh")}` : ""}</div>`;
+  const L = D.list, day = todaySends(), open = toSend(), cur = L && L.day === D.today;
+  const st = (s) => s.own ? `<span class="pl ok">Came ${esc(s.got_at)}</span>` : busy("sent", (L ? L.id : "") + s.k) ? `<span class="pl wn">Sending…</span>` : s.status === "sent" ? `<span class="pl ${s.late ? "wn" : ""}">${s.late ? "Not come yet" : "On the way"}</span>` : s.status === "received" ? (Object.keys(s.got).length ? `<span class="pl wn">${Object.keys(s.got).length} different</span>` : `<span class="pl ok">All came ${esc(s.got_at)}</span>`) : `<span class="pl">Not confirmed</span>`;
+  const row = (k, right) => `<div class="kv"><div><b>${KN[k]}</b><small>${pieces(lines(k))}</small></div>${right}</div>`, hr = '<div class="hr"></div>';
   let top = "";
-  if (mine) { const ask = L.status === "posted", now = ask || today, can = today && (D.sends_on || D.test);
-    top = `<h3>${can ? "To send today" : ask ? `To send on ${full(L.day)}: please answer` : busy("will", L.id) ? "Saving…" : `✓ You will send this on ${full(L.day)}`}</h3><div class="cd ${now ? "now" : ""}">${KS.map((k) => `<div class="kv"><div><b>${KN[k]}</b><small>${pieces(lines(k))}</small></div><span class="pl">by ${esc(D.reach[k])}</span></div>`).join('<div class="hr"></div>')}<div class="gap"></div>${btn("go|send", can ? "Open and tap Sent" : "Open the list", now ? "" : "gh")}</div>`; }
-  else if (!L) top = `<h3>To send</h3><div class="cd">No list yet. It comes every night at 22:00.</div>`;
-  if (day.length) top += sentCard(day, !!sent.length);
-  return top + `<h3>Stock now</h3>${KS.map((k) => `<button class="cd" data-a="go|stock|${k}|in"><span class="kv" style="margin-bottom:9px"><b>${KN[k]}</b><small>${counted(k)} ›</small></span><span class="tri">${tri(k)}</span></button>`).join("")}`;
+  if (open.length) top = `<h3>Has it left?</h3><div class="cd now">${open.map((k) => row(k, btn(`go|send|${k}`, "Fill and send", "sm"))).join(hr)}</div>`;
+  if (day.length) top += `<h3>Sent today</h3><div class="cd">${day.map((s) => `<button class="kv pln" data-a="go|send|${s.k}"><div><b>${KN[s.k]}${s.own ? "" : `, ${esc(s.at)}`}</b><small>${pieces(sentLines(s))}</small></div>${st(s)}</button>`).join(hr)}</div>`;
+  if (!L) top += `<h3>What we need</h3><div class="cd">No list yet. It comes every night at 22:00.</div>`;
+  else if (!cur) top += `<h3>What we need on ${full(L.day)}</h3><div class="cd">${KS.map((k) => row(k, `<span class="pl">by ${esc(D.reach[k])}</span>`)).join(hr)}<div class="gap"></div>${btn("go|send", "See the list", "gh")}</div>`;
+  const R = sees() && D.report.weeks[0], r = R && R.k.ALL;
+  return top + (r && r.out != null ? `<h3>This week</h3><button class="cd kv" data-a="go|report"><span><b>${r.out}% of the menu out of stock</b><small>${r.md ? `At least ${rs(r.missed[1])} of sales missed` : "See why, and what was thrown"}</small></span><span>›</span></button>` : "") +
+    (D.ask ? `<button class="ln" data-a="quiz"><span>${D.ask === 1 ? "1 short question" : `${D.ask} short questions`} for you</span><span>›</span></button>` : "") +
+    `<h3>Stock now</h3>${KS.map((k) => `<button class="cd" data-a="go|stock|${k}|in"><span class="kv" style="margin-bottom:9px"><b>${KN[k]}</b><small>${counted(k)} ›</small></span><span class="tri">${tri(k)}</span></button>`).join("")}`;
 }
 function kHome() {
   const k = S.k, s = openSends(k)[0], w = D.shelf[k], N = [], c = Object.keys(cnt(k)).length, today = D.stock[k].counted_day === D.today, o = offCount(k), bad = Object.keys(D.off[k]).filter((id) => IT[id] && off(k, id).s === "fail");
@@ -209,10 +237,9 @@ const odd = (id, v) => { if (v == null) return false; const now = n(S.k, id), ca
 // ---- what stands under a page instead of the menu
 const FOOT = {
   send() {
-    if (!D.list) return ""; if (busy("sent", D.list.id) || busy("will", D.list.id)) return `<p>Saving…</p>`; if (daySends().length) return `<p class="ok">✓ Sent. The kitchens are told.</p>`;
-    const L = D.list, e = edits(), c = e ? `, ${e} changed` : "", today = L.day === D.today;
-    if (today && (D.sends_on || D.test)) return `<p>Tap when the rider leaves.</p>${btn("sent", "Sent now" + c, "", waiting())}`;
-    return L.status !== "posted" && !e ? `<p class="ok">✓ You will send this. A number can still change.</p>` : btn("will", (L.status === "posted" ? "We will send this" : "Update") + c, "", waiting());
+    const L = D.list, k = S.k; if (!L || sentTo(k).length) return ""; if (busy("sent", L.id + k)) return `<p>Saving…</p>`;
+    if (!isToday()) return `<p>Nothing to fill now. On ${full(L.day)}, tap Sent when it leaves.</p>`;
+    const e = lines(k).filter((x) => x.q !== x.asked).length; return btn("sent", `Sent to ${KN[k]} now${e ? `, ${e} changed` : ""}`, "", waiting());
   },
   count() { if (busy("count", S.k)) return ""; const a = foods().concat(D.pack ? ids("packaging") : []), c = cnt(S.k), f = a.filter((i) => c[i] != null).length; return `<p class="${S.err ? "bad" : ""}">${S.err || `${f} ${t("of", "/")} ${a.length} ${t("filled", "भरे")}`}</p>${btn("saveCount", t("Save count", "Count save करें"), "", waiting())}`; },
   came() { const s = cur(); if (!s) return ""; const g = got(s);
@@ -230,18 +257,18 @@ function sheet() {
 }
 
 // ---- the frame
-const TITLE = { home: ["Home", "Home"], send: ["To send", "To send"], stock: ["Stock", "Stock"], week: ["Last 7 days", "7 दिन"], count: ["Count stock", "Stock गिनें"], off: ["Item off / on", "Item off / on"], came: ["EB's stock", "EB का माल"], shelf: ["Off the shelf", "Shelf से हटाएँ"] };
+const TITLE = { report: ["Week report", "Week report"], home: ["Home", "Home"], send: ["To send", "To send"], stock: ["Stock", "Stock"], week: ["Last 7 days", "7 दिन"], count: ["Count stock", "Stock गिनें"], off: ["Item off / on", "Item off / on"], came: ["EB's stock", "EB का माल"], shelf: ["Off the shelf", "Shelf से हटाएँ"] };
 const strips = () => { const age = Date.now() - Date.parse(D.at), b = []; if (D.test) b.push(`<div class="strip">${t("Test: only founders see this. Nothing you tap is real.", "Test: यह सिर्फ़ founders को दिखता है। कुछ भी असली नहीं है।")}</div>`);
   if (age > 5 * 6e4) b.push(`<div class="strip bad">${t("Old numbers. The bot has been quiet since ", "पुराने number। Bot चुप है, आख़िरी बार: ")}${new Date(D.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" })}.</div>`);
   if (waiting()) b.push(`<div class="strip wait">${t("Saving. It can take a minute, you can go on.", "Save हो रहा है। 1 मिनट लग सकता है, आप आगे बढ़ें।")}</div>`); return b.join(""); };
 function bar() { const e = root.querySelector("#bar"); if (e) e.innerHTML = strips(); }
 function draw(top) {
   if (!D) return; const old = root.querySelector(".sc"), y = old && !top && old.dataset.p === S.page + S.k + S.tab ? old.scrollTop : 0, home = S.page === "home", foot = FOOT[S.page] ? FOOT[S.page]() : "";
-  const nb = (a, i, l) => `<button data-a="${a}">${ico(i)}${l}</button>`, who = eb() ? "EB Team" : `${KN[S.role]} Kitchen`, nav = eb() ? [["home", "home", "Home"], ["send", "send", "To send"], ["stock", "stock", "Stock"]] : [["home", "home", "Home"], ["stock", "stock", "Stock"], ["off", "power", "Off / On"]];
-  const dot = (p) => p === "send" ? D.list && !daySends().length && (D.list.status === "posted" || (D.list.day === D.today && D.sends_on)) : p === "stock" && !eb() ? expiring(S.k).length > 0 : p === "off" && Object.keys(D.off[S.k]).some((i) => off(S.k, i).s === "fail");
+  const nb = (a, i, l) => `<button data-a="${a}">${ico(i)}${l}</button>`, who = eb() ? "EB Team" : `${KN[S.role]} Kitchen`, nav = eb() ? [["home", "home", "Home"], ["send", "send", "To send"], ["stock", "stock", "Stock"]].concat(sees() ? [["report", "chart", "Report"]] : []) : [["home", "home", "Home"], ["stock", "stock", "Stock"], ["off", "power", "Off / On"]];
+  const dot = (p) => p === "send" ? toSend().length > 0 : p === "stock" && !eb() ? expiring(S.k).length > 0 : p === "off" && Object.keys(D.off[S.k]).some((i) => off(S.k, i).s === "fail");
   root.innerHTML = `<div class="hd">${home ? `<img src="../img/logo.png" alt="Eleven">` : nb("back", "back", t("Back", "वापस"))}<div class="t">${home ? "<small>Eleven Daily App</small>" : ""}<strong>${t(TITLE[S.page][0], TITLE[S.page][1])}</strong><em>${who}, ${S.page === "send" && D.list ? full(D.list.day) : full(D.today)}</em></div>${home ? (eb() ? "" : `<button class="lg" data-a="tongue">${LANG === "en" ? "हिंदी" : "English"}</button>`) : nb("home", "home", "Home")}</div>
     ${FOUNDER && home ? `<div class="view">${[["ELEVEN", "EB team"], ["HSR", "HSR"], ["BEL", "Bellandur"]].map(([r, l]) => `<button data-a="role|${r}" aria-pressed="${S.role === r}">${l}</button>`).join("")}</div>` : ""}<div id="bar">${strips()}</div>
-    <div class="sc" data-p="${S.page + S.k + S.tab}">${P[S.page]()}</div>${foot ? `<div class="ft">${foot}</div>` : `<nav class="nv">${nav.map(([p, i, l]) => `<button data-a="${p === "home" ? "home" : "go|" + p + (p === "stock" ? "||in" : "")}" aria-selected="${S.page === p || (S.page === "week" && p === "stock")}">${ico(i)}${l}${dot(p) ? '<i class="dot"></i>' : ""}</button>`).join("")}</nav>`}
+    <div class="sc" data-p="${S.page + S.k + S.tab}">${P[S.page]()}</div>${foot ? `<div class="ft">${foot}</div>` : `<nav class="nv${nav.length === 4 ? " four" : ""}">${nav.map(([p, i, l]) => `<button data-a="${p === "home" ? "home" : "go|" + p + (p === "stock" ? "||in" : "")}" aria-selected="${S.page === p || (S.page === "week" && p === (sees() ? "report" : "stock"))}">${ico(i)}${l}${dot(p) ? '<i class="dot"></i>' : ""}</button>`).join("")}</nav>`}
     ${S.sheet ? `<div class="ov"><div class="sh" role="dialog" aria-modal="true">${sheet()}</div></div>` : ""}${S.toast ? `<div class="ts" role="status">${esc(S.toast)}</div>` : ""}`;
   root.querySelector(".sc").scrollTop = y;
   try { if (home && !S.sheet) tg.BackButton.hide(); else tg.BackButton.show(); } catch (e) { /* an older Telegram: the page's own Back does it */ }
@@ -261,6 +288,8 @@ const X = {
   back() { if (S.sheet) { S.sheet = null; return draw(); } S.page = S.hist.pop() || "home"; S.open = null; S.err = ""; S.tried = false; draw(1); },
   close() { S.sheet = null; draw(); }, kit(k) { S.k = k; S.open = null; draw(1); }, filt(a) { S.tab = a; S.open = null; draw(); }, skip() { S.skip = !S.skip; draw(); }, pack() { S.pack = true; draw(); },
   tongue() { LANG = LANG === "en" ? "hi" : "en"; try { localStorage.setItem("eleven-app-lang", LANG); } catch (e) { /* private mode */ } draw(); },
+  wk(i) { S.wk = +i; S.more = ""; draw(1); }, rk(k) { S.rk = k; S.more = ""; draw(); }, more(x) { S.more = S.more === x ? "" : x; draw(); },
+  quiz() { try { tg.openTelegramLink(D.ask_url); } catch (e) { window.open(D.ask_url); } },
   role(r) { as(r); try { localStorage.setItem("eleven-app-role", r); } catch (e) { /* private mode */ } draw(1); },
   ask(id) { S.open = S.open === id ? null : id; draw(); },
   guide() { try { tg.openTelegramLink(D.guide); } catch (e) { window.open(D.guide); } },
@@ -271,15 +300,11 @@ const X = {
   dmg(id, y) { const s = cur(), g = got(s), q = s.lines.filter((l) => l[0] === id)[0][1]; g[id][1] = +y ? round(q - g[id][0]) : 0; keep(); draw(); },
   shf(key, v) { const id = D.shelf[S.k].id; (F.keep[id] || (F.keep[id] = {}))[key] = v; S.err = ""; keep(); draw(); },
   flip(id) { const x = off(S.k, id); if (x && x.s === "was") return say(t("It was off before. Check it in the Petpooja app.", "यह पहले से बंद था। Petpooja app में देखें।")); S.sheet = { k: isOff(S.k, id) ? "on" : "off", ids: [id] }; draw(); },
-  will() {
-    const id = D.list.id, e = edits(), l = {}; KS.forEach((k) => { l[k] = {}; lines(k).forEach((x) => { l[k][x.id] = x.q; }); });
-    act("will", id, e ? { lid: id, l } : { lid: id }, () => { const L = D.list; if (!L || L.id !== id) return; L.status = e ? "changed" : "will_send"; KS.forEach((k) => L.lines[k].forEach((x) => { if (x[0] in l[k]) x[2] = l[k][x[0]]; })); });
-  },
   sent() {
-    const l = {}, day = D.today, hm = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
-    KS.forEach((k) => { const a = lines(k).filter((x) => x.q > 0); if (D.sends.some((s) => s.own && s.k === k && s.day === day)) return; if (a.length) { l[k] = {}; a.forEach((x) => { l[k][x.id] = [x.q, x.ub]; }); } });
-    if (!Object.keys(l).length) return say("Nothing to send: every number is 0.");
-    act("sent", D.list.id, { l }, () => { Object.keys(l).forEach((k) => { if (!D.sends.some((s) => s.k === k && s.day === day)) D.sends.push({ id: "new-" + k, k, day, at: hm, status: "sent", lines: Object.keys(l[k]).map((i) => [i, l[k][i][0], l[k][i][1]]), late: false, got_at: null, got: {} }); }); }, X.home0);
+    const l = {}, k = S.k, day = D.today, hm = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
+    if (sentTo(k).length) return; l[k] = {}; lines(k).filter((x) => x.q > 0).forEach((x) => { l[k][x.id] = [x.q, x.ub]; });
+    if (!Object.keys(l[k]).length) return say("Nothing to send: every number is 0.");
+    act("sent", D.list.id + k, { l }, () => { if (!D.sends.some((s) => s.k === k && s.day === day)) D.sends.push({ id: "new-" + k, k, day, at: hm, status: "sent", lines: Object.keys(l[k]).map((i) => [i, l[k][i][0], l[k][i][1]]), late: false, got_at: null, got: {} }); }, X.home0);
   },
   home0() { S.page = "home"; S.hist = []; S.sheet = null; S.open = null; S.err = ""; S.tried = false; S.sure = ""; },
   saveCame() {
