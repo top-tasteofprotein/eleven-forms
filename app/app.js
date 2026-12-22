@@ -13,7 +13,7 @@ const S = { role: "", page: "home", k: "HSR", tab: "in", q: "", sheet: null, ope
 // played on top, in order: a tap that fails is taken out and only its own change goes. `ref`: what it belongs to (a kitchen, a
 // list, a delivery, a card). In test the bot changes nothing, so a tap that went through stays on top (ok).
 const W = [];
-const F = { cnt: {}, ub: {}, send: {}, got: {}, keep: {} };       // what is being filled, kept on the phone at every touch, until the bot has it
+const F = { cnt: {}, ub: {}, send: {}, got: {}, gsig: {}, keep: {} };       // what is being filled, kept on the phone at every touch, until the bot has it
 const DRAFT = "eleven-app-draft", ONWAY = "eleven-app-wait", KEEP_MS = 20 * 36e5;
 
 const ICON = { home: "M3 11l9-8 9 8M5 9.5V20h5v-6h4v6h5V9.5", back: "M15 5l-7 7 7 7", stock: "M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8",
@@ -59,7 +59,8 @@ const edits = () => KS.reduce((a, k) => a + lines(k).filter((x) => x.q !== (D.li
 const pieces = (ls) => { const a = ls.filter((x) => x.q > 0 && IT[x.id] && IT[x.id].g !== "packaging"), p = sum(a.filter((x) => IT[x.id].u === "piece").map((x) => x.q)), tub = sum(a.filter((x) => IT[x.id].u === "tub").map((x) => x.q));
   return `${a.length} ${a.length === 1 ? "item" : t("items", "item")}, ${p} ${p === 1 ? t("piece", "पीस") : t("pieces", "पीस")}${tub ? ` + ${tub} ${tub === 1 ? "tub" : "tubs"}` : ""}`; };
 const sentLines = (s) => s.lines.map(([id, q, ub]) => ({ id, q, ub }));
-const got = (s) => { if (!F.got[s.id]) { F.got[s.id] = {}; s.lines.forEach(([id, q]) => { F.got[s.id][id] = [q, 0]; }); } return F.got[s.id]; };
+// a delivery EB did not mark is filled again when its lines changed (the kitchen typed its list, EB changed the day's list)
+const got = (s) => { const sig = isOwn(s) ? JSON.stringify([!!s.typed, s.lines]) : ""; if (!F.got[s.id] || (isOwn(s) && F.gsig[s.id] !== sig)) { F.got[s.id] = {}; if (sig) F.gsig[s.id] = sig; s.lines.forEach(([id, q]) => { F.got[s.id][id] = [q, 0]; }); } return F.got[s.id]; };
 
 // ---- a tap on its way to the bot
 const newId = () => { const r = new Uint32Array(3); (window.crypto || window.msCrypto).getRandomValues(r); return Date.now().toString(36) + "-" + Array.prototype.map.call(r, (x) => x.toString(36)).join(""); };
@@ -68,7 +69,7 @@ const waiting = () => W.filter((w) => !w.ok).length, busy = (a, ref) => W.some((
 function rebuild() { D = copy(BASE); index(); W.forEach((w) => { try { if (w.apply) w.apply(w); } catch (e) { /* the bot's numbers changed under it */ } }); }
 function onway() { try { localStorage.setItem(ONWAY, JSON.stringify(W.filter((w) => !w.ok).map((w) => ({ id: w.id, a: w.a, ref: w.ref, at: w.at })))); } catch (e) { /* private mode */ } }
 function wipe(w) {                                                // the bot has it: only now what was filled goes from the phone
-  if (w.a === "count") { delete F.cnt[w.ref]; delete F.ub[w.ref]; } if (w.a === "came") delete F.got[w.ref]; if (w.a === "shelf") delete F.keep[w.ref];
+  if (w.a === "count") { delete F.cnt[w.ref]; delete F.ub[w.ref]; } if (w.a === "came") { delete F.got[w.ref]; delete F.gsig[w.ref]; } if (w.a === "shelf") delete F.keep[w.ref];
   if (w.a === "will" || w.a === "sent") KS.forEach((k) => { delete F.send[w.ref + "|" + k]; }); keep();
 }
 function act(a, ref, body, apply, then) {
@@ -94,7 +95,7 @@ function look() {                                                  // ask for fr
     if (fresh && fresh.app) { BASE = fresh; settle(); rebuild(); if (quiet()) draw(); else bar(); }
   }, () => { /* no internet: tried again below */ }).then(() => { clearTimeout(timer); timer = setTimeout(look, waiting() ? 6000 : 60000); });
 }
-const quiet = () => !document.activeElement || !root.contains(document.activeElement) || ["INPUT"].indexOf(document.activeElement.tagName) < 0;
+const quiet = () => !document.activeElement || !root.contains(document.activeElement) || ["INPUT", "SELECT"].indexOf(document.activeElement.tagName) < 0;
 function buzz(k) { try { tg.HapticFeedback.notificationOccurred(k); } catch (e) { /* an older Telegram */ } }
 function say(m, ms) { S.toast = m; draw(); clearTimeout(toastT); toastT = setTimeout(() => { S.toast = ""; const e = root.querySelector(".ts"); if (e) e.remove(); }, ms || 2800); }
 
@@ -336,7 +337,7 @@ function start(r) {
   let role = side; if (FOUNDER) { try { role = localStorage.getItem("eleven-app-role") || side || "ELEVEN"; } catch (e) { role = side || "ELEVEN"; } }
   if (!role) return stop("Which team are you in? Tap your team on the bot's welcome message in the group, then open the app again.", "आप किस team में हैं? Group में bot के welcome message पर अपनी team दबाएँ, फिर app खोलें।");
   as(role); const want = PAGE[new URLSearchParams(location.search).get("p") || ((tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "").replace(/^app_?/, "")];
-  if (want && (eb() ? ["send", "stock"] : ["stock", "count", "off", "came", "shelf"]).indexOf(want) >= 0) { S.page = want; S.hist = ["home"]; }
+  if (want && (eb() ? ["send", "stock"] : ["stock", "count", "off", "came", "shelf"]).indexOf(want) >= 0) { S.page = want; S.hist = ["home"]; if (want === "came") { const d = openSends(S.k)[0] || own(S.k); S.sid = d ? d.id : ""; } }
   draw(1); timer = setTimeout(look, waiting() ? 4000 : 60000);
 }
 if (!tg || !tg.initData) return stop("Open the app from the button in the Eleven group.", "App को Eleven group के button से खोलें।");
