@@ -8,7 +8,7 @@
 const tg = window.Telegram && window.Telegram.WebApp, INBOX = ((window.ELEVEN && window.ELEVEN.INBOX) || "").replace(/\/$/, "");
 const root = document.getElementById("root"), KN = { HSR: "HSR", BEL: "Bellandur" }, KS = ["HSR", "BEL"];
 let BASE = null, D = null, IT = {}, FOUNDER = false, ME = "", LANG = "en", timer = 0, toastT = 0;
-const S = { wk: 0, rk: "ALL", more: "", role: "", page: "home", k: "HSR", tab: "in", q: "", sheet: null, open: null, skip: false, pack: false, toast: "", hist: [], err: "", sure: "", tried: false, sid: "" };
+const S = { wk: null, rk: "ALL", more: "", role: "", page: "home", k: "HSR", tab: "in", q: "", sheet: null, open: null, skip: false, pack: false, toast: "", hist: [], err: "", sure: "", tried: false, sid: "" };
 // The taps on their way: [{id, a, ref, at, apply, ok}]. What the page shows is always the bot's last word (BASE) with these
 // played on top, in order: a tap that fails is taken out and only its own change goes. `ref`: what it belongs to (a kitchen, a
 // list, a delivery, a card). In test the bot changes nothing, so a tap that went through stays on top (ok).
@@ -20,7 +20,7 @@ const ICON = { home: "M3 11l9-8 9 8M5 9.5V20h5v-6h4v6h5V9.5", back: "M15 5l-7 7 
   send: "M2 6h12v10H2zM14 9h4l4 4v3h-8M6.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", power: "M12 3v8M6.5 6.5a8 8 0 1 0 11 0",
   count: "M9 6h11M9 12h11M9 18h11M3.5 6l1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2", bun: "M3 12c0-4.5 4-7 9-7s9 2.5 9 7c0 1-.6 1.6-1.5 1.6h-15C3.6 13.6 3 13 3 12zM4 14c.3 3 3 5 8 5s7.700-2 8-5M8 9.500h.1M12 8h.1M15.500 10h.1",
   tub: "M5 8h14l-1.500 12h-11zM4 5h16v3H4zM9 12h6", cake: "M4 20h16M5 20v-8h14v8M5 15c2 1.600 3.500-.6 5 .4s3 1 4.500 0S17.500 16 19 15M12 12V7M12 4v.5", bark: "M5 4h14v16H5zM5 9.300h14M5 14.600h14M12 4v16",
-  box: "M5 8h14l-1 13H6zM9 11V6a3 3 0 0 1 6 0v5", chart: "M4 20h16M7 20v-7M12 20V5M17 20v-10" };
+  box: "M5 8h14l-1 13H6zM9 11V6a3 3 0 0 1 6 0v5", chart: "M4 20h16M7 20v-7M12 20V5M17 20v-10", share: "M12 15V3M7.500 7.500L12 3l4.500 4.500M5 12v7a1.500 1.500 0 0 0 1.500 1.500h11A1.500 1.500 0 0 0 19 19v-7" };
 const ico = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
 const GR = [["berliner", "Berliner and donut"], ["slice", "Slices"], ["bento", "Bento cakes"], ["600g", "600 g cakes"], ["other", "Brownies and barks"], ["filling", "Fillings, in tubs"], ["packaging", "Packaging"]];
 const FOOD = GR.slice(0, 6), GI = { berliner: "bun", filling: "tub", slice: "cake", bento: "cake", "600g": "cake", other: "bark", packaging: "box" };
@@ -33,7 +33,7 @@ const dt = (s) => new Date(s + "T12:00:00Z"), add = (s, n) => new Date(+dt(s) + 
 const dn = (s) => { const d = dt(s), g = gap(s, D.today); return g > 60 || g < -60 ? `${d.getUTCDate()} ${MO[d.getUTCMonth()]} ${d.getUTCFullYear()}` : g > 6 || g < -6 ? `${d.getUTCDate()} ${MO[d.getUTCMonth()]}` : `${(LANG === "hi" ? WH : WD)[d.getUTCDay()]} ${d.getUTCDate()}`; };
 const full = (s) => { const d = dt(s); return `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MO[d.getUTCMonth()]}`; };
 const UN = { piece: ["piece", "pieces"], tub: ["tub", "tubs"], packet: ["packet", "packets"], roll: ["roll", "rolls"] }, unit = (id, q) => (UN[IT[id].u] || UN.piece)[q === 1 ? 0 : 1];
-const rs = (x) => "₹" + Number(x || 0).toLocaleString("en-IN"), sees = () => !!(D.report && D.report.weeks.length && (D.report.eb || FOUNDER));      // the week report: EB's own people once the founder says so
+const rs = (x) => "₹" + Number(x || 0).toLocaleString("en-IN"), sees = () => !!(D.report && D.report.weeks.length && (D.report.eb || FOUNDER)), wkNow = () => S.wk == null ? D.report.show || 0 : S.wk, wkName = (w) => w.now ? "This week" : "Last week";      // the week report, Friday to Thursday; `show`: the one that opens first
 const ids = (g) => D.items.filter((x) => x[2] === g).map((x) => x[0]), foods = () => [].concat(...FOOD.map(([g]) => ids(g))), half = (id) => IT[id].u === "tub";
 
 // ---- what a kitchen has
@@ -121,16 +121,26 @@ const counted = (k) => busy("count", k) ? t("Saving the count…", "Count save �
 // what the numbers stand on, in full: never "less what sold" when those sales are not read yet
 const basis = (k) => { const s = D.stock[k]; if (!s.at || busy("count", k)) return counted(k); return counted(k) + (s.came ? t(", plus what came", ", आया माल जोड़कर") : "") + (s.sold_to ? t(", less what sold till ", ", बिक्री घटाकर, ") + esc(s.sold_to) + t("", " तक") : "") + t(". Sales after that are not taken off yet.", "। उसके बाद की बिक्री अभी नहीं घटाई।") + (s.old ? ` <b style="color:var(--bd)">${t("Old numbers: please count.", "पुराने number: stock गिनें।")}</b>` : ""); };
 
+// ---- the list as a PDF: both kitchens, the numbers on the screen now. An iPhone shares it from here; every other phone opens its own browser for it (pdf/)
+function pdfData() {
+  const L = D.list, d = dt(L.day), pad = (x) => ("0" + x).slice(-2), now = new Date(Date.now() + 198e5), k = KS.map((x) => {
+    const s = sentTo(x)[0], ls = (s ? sentLines(s) : lines(x)).filter((l) => l.q > 0 && IT[l.id]);
+    return [KN[x], s ? (s.own ? "Our kitchen wrote what came" : `Sent at ${s.at}`) : `Reach by ${D.reach[x]}`, pieces(ls) + (ls.some((l) => IT[l.id].g === "packaging") ? ", and packaging" : ""), GR.map(([g, l]) => [l, ls.filter((y) => IT[y.id].g === g).map((y) => [IT[y.id].n, y.q, unit(y.id, y.q)])]).filter((g) => g[1].length)];
+  }).filter((x) => x[3].length);
+  return { d: `${full(L.day)} ${d.getUTCFullYear()}`, at: `${now.getUTCDate()} ${MO[now.getUTCMonth()]}, ${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())}`, k };
+}
+const pdfBtn = () => D.list && pdfData().k.length ? `<button class="ln pdf" data-a="pdf"><span>PDF to share on WhatsApp</span>${ico("share")}</button>` : "";
+
 // ---- pages
 const P = {
   home() { return eb() ? ebHome() : kHome(); },
   send() {
     const L = D.list, k = S.k; if (!L) return `<div class="cd">${t("No list yet. It comes every night at 22:00.", "अभी list नहीं है। रोज़ रात 22:00 पर आती है।")}</div>`;
     const sent = sentTo(k), can = isToday(), head = (x) => sentTo(x).length ? `${KN[x]} ✓` : `${KN[x]}, ${lines(x).filter((l) => l.q > 0).length}`;
-    if (sent.length) return two("kit", k, head) + sent.map((x) => `<p class="ex">${x.own ? "Our kitchen wrote what came." : busy("sent", L.id + k) ? "Sending…" : `Sent ${esc(x.at)}.${x.quick ? " The numbers are the ones on our list." : ""}`}</p><div class="ls">${sentLines(x).map((l) => `<div class="it">${pic(l.id)}<div><span class="nm">${nm(l.id)}</span>${l.ub ? `<span class="pl">use by ${dn(l.ub)}</span>` : ""}${x.got[l.id] ? `<span class="pl bd">came ${x.got[l.id][0]}${x.got[l.id][1] ? `, ${x.got[l.id][1]} damaged` : ""}</span>` : ""}</div><div class="qn">${l.q}<small>${unit(l.id, l.q)}</small></div></div>`).join("")}</div>`).join("");
+    if (sent.length) return two("kit", k, head) + pdfBtn() + sent.map((x) => `<p class="ex">${x.own ? "Our kitchen wrote what came." : busy("sent", L.id + k) ? "Sending…" : `Sent ${esc(x.at)}.${x.quick ? " The numbers are the ones on our list." : ""}`}</p><div class="ls">${sentLines(x).map((l) => `<div class="it">${pic(l.id)}<div><span class="nm">${nm(l.id)}</span>${l.ub ? `<span class="pl">use by ${dn(l.ub)}</span>` : ""}${x.got[l.id] ? `<span class="pl bd">came ${x.got[l.id][0]}${x.got[l.id][1] ? `, ${x.got[l.id][1]} damaged` : ""}</span>` : ""}</div><div class="qn">${l.q}<small>${unit(l.id, l.q)}</small></div></div>`).join("")}</div>`).join("");
     const ls = lines(k), skip = L.skip[k] || {}, sk = Object.keys(skip).filter((i) => IT[i]);
     return two("kit", k, head) + (L.off.indexOf(k) >= 0 ? `<div class="cd">${t("No list for this kitchen today.", "आज इस kitchen की list नहीं है।")}</div>` : "") +
-      `<p class="ex" style="margin:0 2px 4px">${can ? `Reach ${KN[k]} by ${esc(D.reach[k])}. Change what is different, then tap Sent below.` : `What ${KN[k]} needs on ${full(L.day)}, by ${esc(D.reach[k])}.`}</p>` +
+      `<p class="ex" style="margin:0 2px 4px">${can ? `Reach ${KN[k]} by ${esc(D.reach[k])}. Change what is different, then tap Sent below.` : `What ${KN[k]} needs on ${full(L.day)}, by ${esc(D.reach[k])}.`}</p>` + pdfBtn() +
       GR.map(([g, l]) => { const a = ls.filter((x) => IT[x.id].g === g); return a.length ? `<h3>${l}</h3><div class="ls">${a.map((x) => `<div class="it sp ${x.q !== x.asked ? "cg" : ""}">${pic(x.id)}<span class="nm">${nm(x.id)}</span><div><span class="why">${esc(t(x.why[0], x.why[1]))}${x.why[2] ? `${x.why[0] ? ", " : ""}<u>${esc(t(x.why[2], x.why[3]))}</u>` : ""}</span>${x.ub && can ? `<button class="pl" data-a="ask|${x.id}">use by ${dn(x.ub)}</button>` : ""}</div>${can ? step("snd", x.id, x.q, `we asked ${x.asked}`) : `<div class="qn">${x.asked}<small>${unit(x.id, x.asked)}</small></div>`}${S.open === x.id ? days("sub", x.id, x.ub, t("Use-by day of these pieces", "इन पीस की तारीख")) : ""}</div>`).join("")}</div>` : ""; }).join("") +
       (sk.length ? `<button class="ln" data-a="skip"><span>${t("Not needed", "नहीं चाहिए")} (${sk.length})</span><span>${S.skip ? "⌃" : "⌄"}</span></button>${S.skip ? `<div class="ls" style="margin-top:8px">${sk.map((i) => `<div class="it one"><div><span class="nm">${nm(i)}</span><span class="why">${esc(t(skip[i][0], skip[i][1]))}</span></div></div>`).join("")}</div>` : ""}` : "");
   },
@@ -148,8 +158,8 @@ const P = {
       (tab === "in" ? `<button class="ln" data-a="filt|pack"><span>Packaging</span><span>›</span></button>${eb() ? `<button class="ln" data-a="go|week"><span>Last 7 days: sent, sold, thrown</span><span>›</span></button>` : D.guide ? `<button class="ln" data-a="guide"><span>${t("How to pack the combos", "Combo कैसे pack करें")}</span><span>›</span></button>` : ""}` : "");
   },
   report() {
-    const W_ = D.report.weeks, w = W_[S.wk] || W_[0]; if (!w) return `<div class="cd">The first report comes with the first day we have recorded.</div>`;
-    const k = S.rk, r = w.k[k], so = w.last < w.to, inWeek = `${full(w.from)} to ${full(so ? w.last : w.to)}${so ? ", so far" : ""}`, P1 = (id) => IT[id] && IT[id].u === "piece";
+    const W_ = D.report.weeks, w = W_[wkNow()] || W_[0]; if (!w) return `<div class="cd">The first report comes with the first day we have recorded.</div>`;
+    const k = S.rk, r = w.k[k], so = w.now && w.last <= w.to, inWeek = `${full(w.from)} to ${full(so ? w.last : w.to)}${so ? ", so far" : ""}`, P1 = (id) => IT[id] && IT[id].u === "piece";
     const seg = (a, now, act) => `<div class="tb n${a.length}">${a.map(([v, l]) => `<button data-a="${act}|${v}" aria-pressed="${v === now}">${l}</button>`).join("")}</div>`;
     const bar = (v, c) => `<span class="br"><i class="${c || ""}" style="width:${Math.max(2, Math.min(100, v))}%"></i></span>`;
     const when = (d) => k === "ALL" ? KS.map((x) => [KN[x], w.k[x].days.filter((y) => y[0] === d)[0][5]]).filter((x) => x[1]).map((x) => `${x[0]} ${x[1]}`).join(", ") : w.k[k].days.filter((y) => y[0] === d)[0][5];
@@ -159,7 +169,7 @@ const P = {
     const TW = { unasked: "sent, but not on our list", over: "sent more than we asked", asked: "on our list, did not sell", before: "came before our list began", other: "damaged or other" }, tw = {}; r.thrown.forEach(([id, q, c]) => { const x = tw[c] || (tw[c] = [0, 0]); x[P1(id) ? 0 : 1] = round(x[P1(id) ? 0 : 1] + q); });
     const amount = ([p, b]) => [p ? `${p} ${p === 1 ? "piece" : "pieces"}` : "", b ? `${b} ${b === 1 ? "tub" : "tubs"}` : ""].filter(Boolean).join(", "), all = Object.keys(tw).reduce((a, c) => [round(a[0] + tw[c][0]), round(a[1] + tw[c][1])], [0, 0]);
     const B = D.report.bake.filter(([id]) => IT[id]).map(([id, a, b]) => [id, k === "BEL" ? 0 : a, k === "HSR" ? 0 : b]).filter((x) => x[1] + x[2] >= 0.3), per = (x) => x >= 0.95 ? `${Math.round(x * 10) / 10} a day` : `${Math.max(1, Math.round(x * 7))} a week`;
-    return (W_.length > 1 ? seg(W_.map((x, i) => [i, i ? "Last week" : "This week"]), S.wk || 0, "wk") : "") + seg([["ALL", "Both"], ["HSR", "HSR"], ["BEL", "Bellandur"]], k, "rk") + `<p class="ex" style="margin:0 2px 8px">${inWeek}</p>` +
+    return (W_.length > 1 ? seg(W_.map((x, i) => [i, wkName(x)]), W_.indexOf(w), "wk") : "") + seg([["ALL", "Both"], ["HSR", "HSR"], ["BEL", "Bellandur"]], k, "rk") + `<p class="ex" style="margin:0 2px 8px">${inWeek}</p>` +
       `<div class="cd now"><div class="hx"><strong>${r.out == null ? "–" : r.out + "%"}</strong><div><b>of the menu was out of stock</b><small>${r.pop == null ? "" : `and ${r.pop}% of what customers usually buy`}</small></div></div><div class="hr"></div><div class="tri"><div class="bd"><strong>${r.md ? rs(r.missed[1]) : "–"}</strong><small>sales missed, at least</small></div><div><strong>${r.md ? rs(r.sold[1]) : "–"}</strong><small>sold</small></div><div class="wn"><strong>${all[0] || 0}</strong><small>pieces thrown</small></div></div>${r.md < r.days.length ? `<small class="ft2">${r.md ? `Money is for ${r.md === 1 ? "the 1 day" : `the ${r.md} days`} whose sales are in.` : "Sales are read every morning for the day before."}</small>` : ""}</div>` +
       (r.help.length ? `<h3>What would help most</h3><div class="cd"><ol class="hp">${r.help.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div>` : "") +
       `<h3>Day by day</h3><div class="cd">${r.days.map(day).join("")}</div>` + (why ? `<h3>Why it was out of stock</h3><div class="cd">${why}</div>` : "") +
@@ -216,8 +226,8 @@ function ebHome() {
   if (day.length) top += `<h3>Sent today</h3><div class="cd">${day.map((s) => `<button class="kv pln" data-a="go|send|${s.k}"><div><b>${KN[s.k]}${s.own ? "" : `, ${esc(s.at)}`}</b><small>${pieces(sentLines(s))}</small></div>${st(s)}</button>`).join(hr)}</div>`;
   if (!L) top += `<h3>What we need</h3><div class="cd">No list yet. It comes every night at 22:00.</div>`;
   else if (!cur) top += `<h3>What we need on ${full(L.day)}</h3><div class="cd">${KS.map((k) => row(k, `<span class="pl">by ${esc(D.reach[k])}</span>`)).join(hr)}<div class="gap"></div>${btn("go|send", "See the list", "gh")}</div>`;
-  const R = sees() && D.report.weeks[0], r = R && R.k.ALL;
-  return top + (r && r.out != null ? `<h3>This week</h3><button class="cd kv" data-a="go|report"><span><b>${r.out}% of the menu out of stock</b><small>${r.md ? `At least ${rs(r.missed[1])} of sales missed` : "See why, and what was thrown"}</small></span><span>›</span></button>` : "") +
+  const R = sees() && (D.report.weeks[D.report.show || 0] || D.report.weeks[0]), r = R && R.k.ALL;
+  return top + (r && r.out != null ? `<h3>${wkName(R)}</h3><button class="cd kv" data-a="go|report"><span><b>${r.out}% of the menu out of stock</b><small>${r.md ? `At least ${rs(r.missed[1])} of sales missed` : "See why, and what was thrown"}</small></span><span>›</span></button>` : "") +
     (D.ask ? `<button class="ln" data-a="quiz"><span>${D.ask === 1 ? "1 short question" : `${D.ask} short questions`} for you</span><span>›</span></button>` : "") +
     `<h3>Stock now</h3>${KS.map((k) => `<button class="cd" data-a="go|stock|${k}|in"><span class="kv" style="margin-bottom:9px"><b>${KN[k]}</b><small>${counted(k)} ›</small></span><span class="tri">${tri(k)}</span></button>`).join("")}`;
 }
@@ -289,6 +299,14 @@ const X = {
   close() { S.sheet = null; draw(); }, kit(k) { S.k = k; S.open = null; draw(1); }, filt(a) { S.tab = a; S.open = null; draw(); }, skip() { S.skip = !S.skip; draw(); }, pack() { S.pack = true; draw(); },
   tongue() { LANG = LANG === "en" ? "hi" : "en"; try { localStorage.setItem("eleven-app-lang", LANG); } catch (e) { /* private mode */ } draw(); },
   wk(i) { S.wk = +i; S.more = ""; draw(1); }, rk(k) { S.rk = k; S.more = ""; draw(); }, more(x) { S.more = S.more === x ? "" : x; draw(); },
+  pdf() {
+    const d = pdfData(), P_ = window.ELEVEN_PDF, url = location.origin + location.pathname.replace(/app\/[^/]*$/, "") + "pdf/#" + P_.pack(d);
+    const browser = () => { try { tg.openLink(url, /^android/.test(tg.platform) ? { try_browser: "chrome" } : {}); } catch (e) { window.open(url, "_blank"); } };
+    if (tg.platform === "ios") {
+      try { const f = new File([P_.make(d)], P_.name(d), { type: "application/pdf" }); if (navigator.canShare && navigator.canShare({ files: [f] })) { navigator.share({ files: [f] }).catch((e) => { if (!e || e.name !== "AbortError") browser(); }); return; } } catch (e) { /* the phone's browser does it */ }
+    }
+    browser();
+  },
   quiz() { try { tg.openTelegramLink(D.ask_url); } catch (e) { window.open(D.ask_url); } },
   role(r) { as(r); try { localStorage.setItem("eleven-app-role", r); } catch (e) { /* private mode */ } draw(1); },
   ask(id) { S.open = S.open === id ? null : id; draw(); },
