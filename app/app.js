@@ -60,8 +60,17 @@ function lines(k) {                                               // EB's number
 const pieces = (ls) => { const a = ls.filter((x) => x.q > 0 && IT[x.id] && IT[x.id].g !== "packaging"), p = sum(a.filter((x) => IT[x.id].u === "piece").map((x) => x.q)), tub = sum(a.filter((x) => IT[x.id].u === "tub").map((x) => x.q));
   return `${a.length} ${a.length === 1 ? "item" : t("items", "item")}, ${p} ${p === 1 ? t("piece", "पीस") : t("pieces", "पीस")}${tub ? ` + ${tub} ${tub === 1 ? "tub" : "tubs"}` : ""}`; };
 const sentLines = (s) => s.lines.map(([id, q, ub]) => ({ id, q, ub }));
-// a delivery EB did not mark is filled again when its lines changed (the kitchen typed its list, EB changed the day's list)
-const got = (s) => { const sig = isOwn(s) ? JSON.stringify([!!s.typed, s.lines]) : ""; if (!F.got[s.id] || (isOwn(s) && F.gsig[s.id] !== sig)) { F.got[s.id] = {}; if (sig) F.gsig[s.id] = sig; s.lines.forEach(([id, q]) => { F.got[s.id][id] = [q, 0]; }); } return F.got[s.id]; };
+// a delivery EB did not mark is filled again when its lines changed (the kitchen typed its list, EB changed the day's list); one EB marked,
+// when the kitchen typed its list in the group: what is on it, good and damaged, and none of what is not on it
+const got = (s) => {
+  const ty = !isOwn(s) && s.typed, sig = isOwn(s) ? JSON.stringify([!!s.typed, s.lines]) : ty ? JSON.stringify(ty.l) : "";
+  if (!F.got[s.id] || (sig && F.gsig[s.id] !== sig)) {
+    const g = F.got[s.id] = {}; if (sig) F.gsig[s.id] = sig;
+    s.lines.forEach(([id, q]) => { g[id] = !ty ? [q, 0] : (ty.l[id] || [0, 0]).slice(); });
+    if (ty) Object.keys(ty.l).forEach((id) => { if (!g[id] && ty.l[id][0] > 0) g[id] = [ty.l[id][0], 0]; });
+  }
+  return F.got[s.id];
+};
 
 // ---- a tap on its way to the bot
 const newId = () => { const r = new Uint32Array(3); (window.crypto || window.msCrypto).getRandomValues(r); return Date.now().toString(36) + "-" + Array.prototype.map.call(r, (x) => x.toString(36)).join(""); };
@@ -206,11 +215,12 @@ const P = {
   came() {
     const s = cur(); if (!s) return `<div class="cd">${t("This delivery is already marked.", "यह सामान पहले ही लिख दिया गया है।")}</div>`;
     const g = got(s), mine = isOwn(s), more = Object.keys(g).filter((id) => IT[id] && !s.lines.some((l) => l[0] === id));
-    const head = !mine ? "" : s.typed ? t("Filled from the list you typed in the group. Please check every number.", "Group में लिखी आपकी list से भरा है। हर number देख लें।") : t("EB did not mark what it sent. These are the numbers we asked for: write what really came.", "EB ने नहीं लिखा कि क्या भेजा। ये हमारे माँगे हुए number हैं: जो सच में आया वही लिखें।");
-    const bad = mine && s.unread && s.unread.length ? `<p class="ex" style="margin:0 2px 8px"><u>${t("Not read, please add below: ", "नहीं पढ़ पाया, नीचे जोड़ें: ")}${esc(s.unread.join(", "))}</u></p>` : "";
+    const head = !mine && !s.typed ? "" : s.typed ? t("Filled from the list you typed in the group. Please check every number.", "Group में लिखी आपकी list से भरा है। हर number देख लें।") : t("EB did not mark what it sent. These are the numbers we asked for: write what really came.", "EB ने नहीं लिखा कि क्या भेजा। ये हमारे माँगे हुए number हैं: जो सच में आया वही लिखें।");
+    const ty = !mine && s.typed, no = (mine ? s.unread : ty ? ty.unread : null) || [];
+    const bad = no.length ? `<p class="ex" style="margin:0 2px 8px"><u>${t("Not read, please add below: ", "नहीं पढ़ पाया, नीचे जोड़ें: ")}${esc(no.join(", "))}</u></p>` : "";
     const rest = D.items.filter((x) => !(x[0] in g)), plus = `<h3>${t("Something else came?", "और कुछ आया?")}</h3>${more.length ? `<div class="ls">${more.map((id) => `<div class="it sp cg">${pic(id)}<span class="nm">${nm(id)}</span><div></div>${step("got", id, g[id][0], t("not in the list", "list में नहीं था"))}</div>`).join("")}</div>` : ""}<select class="sr" data-d="addGot" aria-label="${t("Add an item", "Item जोड़ें")}"><option value="">${t("+ Add an item", "+ Item जोड़ें")}</option>${rest.map((x) => `<option value="${x[0]}">${esc(x[1])}</option>`).join("")}</select>`;
     if (mine) return `<p class="ex" style="margin:0 2px 8px">${head}</p>${bad}<div class="ls">${sentLines(s).map((l) => `<div class="it sp ${g[l.id][0] !== l.q ? "cg" : ""}">${pic(l.id)}<span class="nm">${nm(l.id)}</span><div>${l.ub ? `<span class="pl">${t("use by " + dn(l.ub), dn(l.ub) + " तक")}</span>` : ""}</div>${step("got", l.id, g[l.id][0], `${s.typed ? t("you wrote", "आपने लिखा") : t("we asked", "हमने माँगा")} ${l.q}`)}</div>`).join("")}</div>${plus}`;
-    return `<p class="ex" style="margin:0 2px 8px">${s.quick ? t(`It left EB ${s.day === D.today ? "at " + s.at : "on " + dn(s.day)}. These are the numbers we asked for: change every one that is different.`, `EB से ${s.day === D.today ? s.at + " पर" : dn(s.day) + " को"} निकला। ये हमारे माँगे हुए number हैं: जो अलग आया उसे बदलें।`) : t(`EB sent this ${s.day === D.today ? "at " + s.at : "on " + dn(s.day)}. Change only what is different.`, `EB ने ${s.day === D.today ? s.at + " पर" : dn(s.day) + " को"} भेजा। जो अलग है वही बदलें।`)}</p><div class="ls">${sentLines(s).map((l) => { const [q, d] = g[l.id], m = round(l.q - q - d); return `<div class="it sp ${q !== l.q || d ? "cg" : ""}">${pic(l.id)}<span class="nm">${nm(l.id)}</span><div>${l.ub ? `<span class="pl">${t("use by " + dn(l.ub), dn(l.ub) + " तक")}</span>` : ""}${m > 0 ? `<span class="pl bd">${m} ${t("missing", "कम")}</span>` : m < 0 ? `<span class="pl wn">${-m} ${t("extra", "ज़्यादा")}</span>` : ""}${d ? `<span class="pl bd">${d} ${t("damaged", "खराब")}</span>` : ""}</div>${step("got", l.id, q, `${s.quick ? t("we asked", "हमने माँगा") : t("sent", "भेजा")} ${l.q}`)}${q < l.q ? `<div class="tb full" style="margin:2px 0 0"><button data-a="dmg|${l.id}|0" aria-pressed="${!d}">${t("Did not come", "आया नहीं")}</button><button data-a="dmg|${l.id}|1" aria-pressed="${!!d}">${t("Came damaged", "खराब आया")}</button></div>` : ""}</div>`; }).join("")}</div>${plus}`;
+    return `<p class="ex" style="margin:0 2px 8px">${ty ? head : s.quick ? t(`It left EB ${s.day === D.today ? "at " + s.at : "on " + dn(s.day)}. These are the numbers we asked for: change every one that is different.`, `EB से ${s.day === D.today ? s.at + " पर" : dn(s.day) + " को"} निकला। ये हमारे माँगे हुए number हैं: जो अलग आया उसे बदलें।`) : t(`EB sent this ${s.day === D.today ? "at " + s.at : "on " + dn(s.day)}. Change only what is different.`, `EB ने ${s.day === D.today ? s.at + " पर" : dn(s.day) + " को"} भेजा। जो अलग है वही बदलें।`)}</p>${bad}<div class="ls">${sentLines(s).map((l) => { const [q, d] = g[l.id], m = round(l.q - q - d); return `<div class="it sp ${q !== l.q || d ? "cg" : ""}">${pic(l.id)}<span class="nm">${nm(l.id)}</span><div>${l.ub ? `<span class="pl">${t("use by " + dn(l.ub), dn(l.ub) + " तक")}</span>` : ""}${m > 0 ? `<span class="pl bd">${m} ${t("missing", "कम")}</span>` : m < 0 ? `<span class="pl wn">${-m} ${t("extra", "ज़्यादा")}</span>` : ""}${d ? `<span class="pl bd">${d} ${t("damaged", "खराब")}</span>` : ""}</div>${step("got", l.id, q, `${s.quick ? t("we asked", "हमने माँगा") : t("sent", "भेजा")} ${l.q}`)}${q < l.q ? `<div class="tb full" style="margin:2px 0 0"><button data-a="dmg|${l.id}|0" aria-pressed="${!d}">${t("Did not come", "आया नहीं")}</button><button data-a="dmg|${l.id}|1" aria-pressed="${!!d}">${t("Came damaged", "खराब आया")}</button></div>${d && l.q - q > (half(l.id) ? 0.5 : 1) ? `<div class="full dm">${step("dm", l.id, d, t("came damaged", "खराब आया"))}</div>` : ""}` : ""}</div>`; }).join("")}</div>${plus}`;
   },
   shelf() {
     const w = D.shelf[S.k]; if (!w) return `<div class="cd">${t("Nothing to take off.", "हटाने को कुछ नहीं।")}</div>`;
@@ -236,7 +246,7 @@ function kHome() {
   if (bad.length) N.push([t(`Not switched off: ${bad.map(nm).join(", ")}`, `बंद नहीं हुआ: ${bad.map(nm).join(", ")}`), t("Please do it in the Petpooja app.", "Petpooja app में करें।"), "off"]);
   if (w) N.push([t("Take old pieces off the shelf", "पुराना माल shelf से हटाएँ"), t(`${w.lines.length} items to check`, `${w.lines.length} item देखें`), "shelf"]);
   const o0 = s ? null : own(k), dueIn = o0 && D.hm >= (D.reach[k] || "14:00");
-  if (s) N.push([t("Has EB's stock come?", "EB का माल आया?"), pieces(sentLines(s)), "came"]);
+  if (s) N.push([t("Has EB's stock come?", "EB का माल आया?"), s.typed ? t("Your list is filled in. Check and save.", "आपकी list भर दी है। देखकर save करें।") : pieces(sentLines(s)), "came"]);
   else if (o0 && (o0.typed || (dueIn && !o0.late))) N.push([t("What came from EB?", "EB से क्या आया?"), o0.typed ? t("Your list is filled in. Check and save.", "आपकी list भर दी है। देखकर save करें।") : t("Write it when it comes.", "माल आते ही लिखें।"), "came"]);
   return (N.length ? `<h3>${t("Needs you now", "अभी करना है")}</h3>${N.map(([a, b, p]) => `<div class="cd kv now"><div><b>${a}</b><small>${b}</small></div>${btn("go|" + p, t("Open", "खोलें"), "sm")}</div>`).join("")}` : "") +
     `<h3>${t("Daily work", "रोज़ का काम")}</h3><div class="big"><button data-a="go|count"><i>${ico("count")}</i><b>${t("Count stock", "Stock गिनें")}</b><small>${busy("count", k) ? t("Saving…", "Save हो रहा है…") : c ? t("Half filled, go on", "आधा भरा है, पूरा करें") : today ? t("Done today", "आज हो गया") : t("Today by ", "आज ") + esc(D.count_by) + t("", " तक")}</small></button><button data-a="go|off"><i class="r">${ico("power")}</i><b>Item off / on</b><small>${o ? t(`${o} off now`, `अभी ${o} बंद`) : t("Nothing is off", "कुछ बंद नहीं")}</small></button></div>
@@ -288,11 +298,13 @@ const footer = () => { const f = root.querySelector(".ft"); if (f) f.innerHTML =
 // ---- taps
 const clamp = (v, id) => { const s = half(id) ? 0.5 : 1; return Math.min(999, Math.max(0, Math.round(v / s) * s)); };
 const SET = { cnt: (id, v) => { if (v == null) delete cnt(S.k)[id]; else cnt(S.k)[id] = v; }, snd: (id, v) => { const key = D.list.id + "|" + S.k, c = F.send[key] || (F.send[key] = {}); c[id] = Object.assign({}, c[id], { q: v == null ? 0 : Math.round(v) }); },
-  got: (id, v) => { const g = got(cur()), ln = cur().lines.filter((l) => l[0] === id)[0], q = ln ? ln[1] : 0, d = g[id][1] > 0; g[id] = [v == null ? 0 : v, 0]; if (d && g[id][0] < q) g[id][1] = round(q - g[id][0]); } };
-const GET = { cnt: (id) => cnt(S.k)[id], snd: (id) => lines(S.k).filter((x) => x.id === id)[0].q, got: (id) => got(cur())[id][0] };
+  got: (id, v) => { const g = got(cur()), q = asked(id), [q0, d] = g[id], all = d > 0 && round(q0 + d) >= q, rest = Math.max(0, round(q - (v || 0))); g[id] = [v || 0, all ? rest : Math.min(d, rest)]; },      // all the rest came damaged: still all of it
+  dm: (id, v) => { const g = got(cur()); g[id][1] = Math.min(v || 0, Math.max(0, round(asked(id) - g[id][0]))); } };
+const asked = (id) => { const ln = cur().lines.filter((l) => l[0] === id)[0]; return ln ? ln[1] : 0; };
+const GET = { cnt: (id) => cnt(S.k)[id], snd: (id) => lines(S.k).filter((x) => x.id === id)[0].q, got: (id) => got(cur())[id][0], dm: (id) => got(cur())[id][1] };
 function bump(a, id, d) { const v = GET[a](id), s = a !== "snd" && half(id) ? 0.5 : 1; SET[a](id, v == null ? (+d > 0 ? s : 0) : clamp(v + d * s, id)); S.err = ""; S.sure = ""; keep(); draw(); }
 const X = {
-  cnt: (id, d) => bump("cnt", id, d), snd: (id, d) => bump("snd", id, d), got: (id, d) => bump("got", id, d),
+  cnt: (id, d) => bump("cnt", id, d), snd: (id, d) => bump("snd", id, d), got: (id, d) => bump("got", id, d), dm: (id, d) => bump("dm", id, d),
   go(p, k, tab) { if (p !== S.page) S.hist.push(S.page); S.page = p; if (k) S.k = k; if (p === "came") { const s = openSends(S.k)[0] || own(S.k); S.sid = s ? s.id : ""; } if (tab) S.tab = tab; S.sheet = null; S.open = null; S.err = ""; S.tried = false; S.sure = ""; draw(1); },
   home() { S.page = "home"; S.hist = []; S.sheet = null; S.open = null; S.err = ""; S.tried = false; draw(1); },
   back() { if (S.sheet) { S.sheet = null; return draw(); } S.page = S.hist.pop() || "home"; S.open = null; S.err = ""; S.tried = false; draw(1); },
