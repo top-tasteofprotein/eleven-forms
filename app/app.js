@@ -195,10 +195,10 @@ const P = {
   },
   count() {
     if (busy("count", S.k)) return `<div class="cd">${t("Your count is being saved. You can go on with something else.", "आपका count save हो रहा है। आप कुछ और कर सकते हैं।")}</div>`;
-    const k = S.k, c = cnt(k), u = ubs(k), groups = FOOD.concat(S.pack || D.pack ? [GR[6]] : []);
-    const line = (id) => { const v = c[id], need = v > 0 ? round(v - Math.min(v, sum(row(k, id).b.filter((b) => b[2]).map((b) => b[1])))) : 0; return `<div class="it ${S.tried && v == null && (IT[id].g !== "packaging" || D.pack) ? "ask" : ""}">${pic(id)}<div><span class="nm">${nm(id)}</span>${IT[id].u === "tub" ? `<span class="why">${t("tubs, half = 0.5", "tub, आधा = 0.5")}</span>` : IT[id].u !== "piece" ? `<span class="why">${unit(id, 2)}</span>` : ""}${odd(id, v) ? `<span class="pl wn">${t("Looks high. Check it.", "ज़्यादा लग रहा है। देखें।")}</span>` : ""}</div>${step("cnt", id, v, "", odd(id, v))}${need > 0 && IT[id].l ? days("cub", id, u[id], need === v ? (v > 1 ? t("Earliest use-by day on the boxes", "Box पर सबसे पहली तारीख") : "") : t(`Use-by day of the other ${need}`, `बाकी ${need} की तारीख`)) : ""}</div>`; };
+    const k = S.k, c = cnt(k), u = ubs(k), groups = FOOD.concat(S.pack || packs() ? [GR[6]] : []);
+    const line = (id) => { const v = c[id], need = v > 0 ? round(v - Math.min(v, sum(row(k, id).b.filter((b) => b[2]).map((b) => b[1])))) : 0; return `<div class="it ${S.tried && v == null && (IT[id].g !== "packaging" || packs()) ? "ask" : ""}">${pic(id)}<div><span class="nm">${nm(id)}</span>${IT[id].u === "tub" ? `<span class="why">${t("tubs, half = 0.5", "tub, आधा = 0.5")}</span>` : IT[id].u !== "piece" ? `<span class="why">${unit(id, 2)}</span>` : ""}${odd(id, v) ? `<span class="pl wn">${t("Looks high. Check it.", "ज़्यादा लग रहा है। देखें।")}</span>` : ""}</div>${step("cnt", id, v, "", odd(id, v))}${need > 0 && IT[id].l ? days("cub", id, u[id], need === v ? (v > 1 ? t("Earliest use-by day on the boxes", "Box पर सबसे पहली तारीख") : "") : t(`Use-by day of the other ${need}`, `बाकी ${need} की तारीख`)) : ""}</div>`; };
     return `<p class="ex" style="margin:0 2px 2px">${t("Count only good pieces. Leave out what is past its date.", "सिर्फ़ अच्छा माल गिनें, पुराना नहीं।")}</p>` + groups.map(([g, l]) => { const a = ids(g), left = a.filter((i) => c[i] == null).length; return `<h3>${l}</h3><div class="ls">${a.map(line).join("")}</div>${left ? btn(`rest|${g}`, left === a.length ? t("None of these here: all 0", "इनमें से कुछ नहीं: सब 0") : t(`The other ${left} are 0`, `बाकी ${left} सब 0`), "gh").replace('class="bt', 'style="margin-top:8px" class="bt') : ""}`; }).join("") +
-      (S.pack || D.pack ? "" : `<button class="ln" data-a="pack"><span>${t("Count packaging too (needed on Sundays)", "Packaging भी गिनें (रविवार को ज़रूरी)")}</span><span>⌄</span></button>`);
+      (S.pack || packs() ? "" : `<button class="ln" data-a="pack"><span>${t("Count packaging too", "Packaging भी गिनें")}</span><span>⌄</span></button>`);
   },
   off() {
     const k = S.k, q = S.q.trim().toLowerCase(), all = foods().filter((id) => D.sw[k][id] && (!q || IT[id].n.toLowerCase().indexOf(q) >= 0)), o = (id) => off(k, id);
@@ -241,6 +241,8 @@ function ebHome() {
     (D.ask ? `<button class="ln" data-a="quiz"><span>${D.ask === 1 ? "1 short question" : `${D.ask} short questions`} for you</span><span>›</span></button>` : "") +
     `<h3>Stock now</h3>${KS.map((k) => `<button class="cd" data-a="go|stock|${k}|in"><span class="kv" style="margin-bottom:9px"><b>${KN[k]}</b><small>${counted(k)} ›</small></span><span class="tri">${tri(k)}</span></button>`).join("")}`;
 }
+// the count is asked for once a week (Sunday; Monday when Sunday had none), food and packaging together; the app has the stock itself
+const countDue = (k) => !D.count_due || D.count_due[k], packs = () => (D.count_due ? D.count_due[S.k] : D.pack);
 function kHome() {
   const k = S.k, s = openSends(k)[0], w = D.shelf[k], N = [], c = Object.keys(cnt(k)).length, today = D.stock[k].counted_day === D.today, o = offCount(k), bad = Object.keys(D.off[k]).filter((id) => IT[id] && off(k, id).s === "fail");
   if (bad.length) N.push([t(`Not switched off: ${bad.map(nm).join(", ")}`, `बंद नहीं हुआ: ${bad.map(nm).join(", ")}`), t("Please do it in the Petpooja app.", "Petpooja app में करें।"), "off"]);
@@ -249,7 +251,7 @@ function kHome() {
   if (s) N.push([t("Has EB's stock come?", "EB का माल आया?"), s.typed ? t("Your list is filled in. Check and save.", "आपकी list भर दी है। देखकर save करें।") : pieces(sentLines(s)), "came"]);
   else if (o0 && (o0.typed || (dueIn && !o0.late))) N.push([t("What came from EB?", "EB से क्या आया?"), o0.typed ? t("Your list is filled in. Check and save.", "आपकी list भर दी है। देखकर save करें।") : t("Write it when it comes.", "माल आते ही लिखें।"), "came"]);
   return (N.length ? `<h3>${t("Needs you now", "अभी करना है")}</h3>${N.map(([a, b, p]) => `<div class="cd kv now"><div><b>${a}</b><small>${b}</small></div>${btn("go|" + p, t("Open", "खोलें"), "sm")}</div>`).join("")}` : "") +
-    `<h3>${t("Daily work", "रोज़ का काम")}</h3><div class="big"><button data-a="go|count"><i>${ico("count")}</i><b>${t("Count stock", "Stock गिनें")}</b><small>${busy("count", k) ? t("Saving…", "Save हो रहा है…") : c ? t("Half filled, go on", "आधा भरा है, पूरा करें") : today ? t("Done today", "आज हो गया") : t("Today by ", "आज ") + esc(D.count_by) + t("", " तक")}</small></button><button data-a="go|off"><i class="r">${ico("power")}</i><b>Item off / on</b><small>${o ? t(`${o} off now`, `अभी ${o} बंद`) : t("Nothing is off", "कुछ बंद नहीं")}</small></button></div>
+    `<h3>${t("Daily work", "रोज़ का काम")}</h3><div class="big"><button data-a="go|count"><i>${ico("count")}</i><b>${t("Count stock", "Stock गिनें")}</b><small>${busy("count", k) ? t("Saving…", "Save हो रहा है…") : c ? t("Half filled, go on", "आधा भरा है, पूरा करें") : today ? t("Done today", "आज हो गया") : countDue(k) ? t("Today by ", "आज ") + esc(D.count_by) + t("", " तक") : t("Once a week, on Sunday", "हफ़्ते में एक बार, रविवार को")}</small></button><button data-a="go|off"><i class="r">${ico("power")}</i><b>Item off / on</b><small>${o ? t(`${o} off now`, `अभी ${o} बंद`) : t("Nothing is off", "कुछ बंद नहीं")}</small></button></div>
     ${o0 && !N.some((x) => x[2] === "came") ? `<button class="ln" data-a="go|came"><span>${t("What came from EB?", "EB से क्या आया?")}</span><span>›</span></button>` : ""}<h3>${t("Stock now", "अभी का stock")}</h3><button class="cd" data-a="go|stock|${k}|in"><span class="tri">${tri(k)}</span></button>`;
 }
 const odd = (id, v) => { if (v == null) return false; const now = n(S.k, id), cap = { piece: IT[id].g === "packaging" ? 500 : 40, tub: 20, packet: 40, roll: 20 }[IT[id].u] || 40; return v > cap || (now > 0 && v > 3 * now && v - now >= 5 && IT[id].g !== "packaging"); };
@@ -261,7 +263,7 @@ const FOOT = {
     if (!isToday()) return `<p>Nothing to fill now. On ${full(L.day)}, tap Sent when it leaves.</p>`;
     const e = lines(k).filter((x) => x.q !== x.asked).length; return btn("sent", `Sent to ${KN[k]} now${e ? `, ${e} changed` : ""}`, "", waiting());
   },
-  count() { if (busy("count", S.k)) return ""; const a = foods().concat(D.pack ? ids("packaging") : []), c = cnt(S.k), f = a.filter((i) => c[i] != null).length; return `<p class="${S.err ? "bad" : ""}">${S.err || `${f} ${t("of", "/")} ${a.length} ${t("filled", "भरे")}`}</p>${btn("saveCount", t("Save count", "Count save करें"), "", waiting())}`; },
+  count() { if (busy("count", S.k)) return ""; const a = foods().concat(packs() ? ids("packaging") : []), c = cnt(S.k), f = a.filter((i) => c[i] != null).length; return `<p class="${S.err ? "bad" : ""}">${S.err || `${f} ${t("of", "/")} ${a.length} ${t("filled", "भरे")}`}</p>${btn("saveCount", t("Save count", "Count save करें"), "", waiting())}`; },
   came() { const s = cur(); if (!s) return ""; const g = got(s);
     if (isOwn(s)) { const c = Object.keys(g).filter((id) => IT[id] && g[id][0] > 0).length; return btn("saveCame", t(`Save, ${c} ${c === 1 ? "item" : "items"} came`, `Save करें, ${c} item आए`), "", waiting() || !c) + (s.late ? "" : btn("late", t("Not come yet", "अभी नहीं आया"), "gh", waiting())); }
     const x = Object.keys(g).filter((id) => IT[id] && g[id][0] > 0 && !s.lines.some((l) => l[0] === id)).length, d = x + s.lines.filter(([id, q]) => g[id][0] !== q || g[id][1]).length; return btn("saveCame", d ? t(`Save, ${d} different`, `Save करें, ${d} अलग`) : t("All came", "सब आ गया"), "", waiting()) + (s.late || d ? "" : btn("late", t("Not come yet", "अभी नहीं आया"), "gh", waiting())); },
@@ -348,7 +350,7 @@ const X = {
   },
   late() { const id = cur().id; act("late", id, { k: S.k, sid: id }, () => { if (own(S.k) && own(S.k).id === id) own(S.k).late = true; D.sends.forEach((s) => { if (s.id === id) s.late = true; }); }, X.home0); },
   saveCount() {
-    const k = S.k, c = cnt(k), u = ubs(k), must = foods().concat(D.pack ? ids("packaging") : []), miss = must.filter((i) => c[i] == null), o = must.filter((i) => odd(i, c[i]));
+    const k = S.k, c = cnt(k), u = ubs(k), must = foods().concat(packs() ? ids("packaging") : []), miss = must.filter((i) => c[i] == null), o = must.filter((i) => odd(i, c[i]));
     if (miss.length) { S.tried = true; S.err = t(`${miss.length} not filled. Nothing there? Tap "all 0".`, `${miss.length} बाकी। कुछ नहीं है तो "सब 0" दबाएँ।`); draw(); const e = root.querySelector(".it.ask"); if (e) e.scrollIntoView({ block: "center" }); return; }
     if (o.length && S.sure !== "count") { S.sure = "count"; const a = o.map(nm).slice(0, 2).join(", "); S.err = t(`Check ${a}, then save again.`, `${a} देखें, फिर save करें।`); return draw(); }
     const l = {}, ub = {}; Object.keys(c).forEach((i) => { if (IT[i] && c[i] != null) { l[i] = c[i]; if (c[i] > 0 && u[i]) ub[i] = u[i]; } });
