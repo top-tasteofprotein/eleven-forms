@@ -13,7 +13,7 @@ const S = { wk: null, rk: "ALL", more: "", role: "", page: "home", k: "HSR", tab
 // played on top, in order: a tap that fails is taken out and only its own change goes. `ref`: what it belongs to (a kitchen, a
 // list, a delivery, a card). In test the bot changes nothing, so a tap that went through stays on top (ok).
 const W = [];
-const F = { cnt: {}, ub: {}, send: {}, got: {}, gsig: {}, keep: {} };       // what is being filled, kept on the phone at every touch, until the bot has it
+const F = { cnt: {}, ub: {}, send: {}, got: {}, gsig: {}, keep: {}, dif: {} };       // what is being filled, kept on the phone at every touch, until the bot has it
 const DRAFT = "eleven-app-draft", ONWAY = "eleven-app-wait", KEEP_MS = 20 * 36e5;
 
 const ICON = { home: "M3 11l9-8 9 8M5 9.5V20h5v-6h4v6h5V9.5", back: "M15 5l-7 7 7 7", stock: "M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8",
@@ -45,6 +45,8 @@ const offCount = (k) => Object.keys(D.off[k]).filter((id) => IT[id] && isOff(k, 
 const own = (k) => (D.came && D.came[k]) || null, isOwn = (s) => !!s && String(s.id).indexOf("came:") === 0;   // EB never tapped Sent: the kitchen writes what came
 const cur = () => { const o = own(S.k); return o && o.id === S.sid ? o : D.sends.filter((s) => s.id === S.sid && s.k === S.k && s.status === "sent")[0]; }, openSends = (k) => D.sends.filter((s) => s.k === k && s.status === "sent"), sentTo = (k) => D.sends.filter((s) => D.list && s.day === D.list.day && s.k === k), isToday = () => !!D.list && D.list.day === D.today && !!(D.sends_on || D.test),
   asks = (k) => !!D.list && D.list.lines[k].some((x) => x[1] > 0 || x[2] > 0), toSend = () => isToday() ? KS.filter((k) => asks(k) && !sentTo(k).length) : [], todaySends = () => D.sends.filter((s) => s.day === D.today);
+// deliveries where a kitchen got something else than EB marked: EB says here what it really sent (24 Dec 2026), never asked in the group
+const other = (s) => Object.keys(s.got).filter((id) => !IT[id] || IT[id].g !== "packaging").length, diffs = () => D.diff || [], dcur = () => diffs().filter((x) => x.id === S.sid)[0] || diffs()[0], dif = (d) => F.dif[d.id] || (F.dif[d.id] = {}), many = (q, id) => half(id) ? `${q} ${unit(id, q)}` : q;
 // the live boxes that cannot be made with these items out: they go off too (D.follow), or stay open until the team closes them
 const boxes = (k, more) => { const gone = {}; Object.keys(D.off[k]).filter((id) => isOff(k, id)).concat(more || []).forEach((id) => { gone[id] = 1; }); const hit = (l) => l.some((i) => gone[i]);
   return D.boxes[k].filter(([, fixed, opts, min]) => hit(fixed) || (min > 0 && opts.filter((o) => !hit(o)).length < min)).map((b) => b[0]); };
@@ -79,7 +81,7 @@ const waiting = () => W.filter((w) => !w.ok).length, busy = (a, ref) => W.some((
 function rebuild() { D = copy(BASE); index(); W.forEach((w) => { try { if (w.apply) w.apply(w); } catch (e) { /* the bot's numbers changed under it */ } }); }
 function onway() { try { localStorage.setItem(ONWAY, JSON.stringify(W.filter((w) => !w.ok).map((w) => ({ id: w.id, a: w.a, ref: w.ref, at: w.at })))); } catch (e) { /* private mode */ } }
 function wipe(w) {                                                // the bot has it: only now what was filled goes from the phone
-  if (w.a === "count") { delete F.cnt[w.ref]; delete F.ub[w.ref]; } if (w.a === "came") { delete F.got[w.ref]; delete F.gsig[w.ref]; } if (w.a === "shelf") delete F.keep[w.ref];
+  if (w.a === "count") { delete F.cnt[w.ref]; delete F.ub[w.ref]; } if (w.a === "came") { delete F.got[w.ref]; delete F.gsig[w.ref]; } if (w.a === "shelf") delete F.keep[w.ref]; if (w.a === "told") delete F.dif[w.ref];
   if (w.a === "sent") delete F.send[w.ref.slice(0, -3) + "|" + w.ref.slice(-3)]; keep();                // its ref: the list and the kitchen
 }
 function act(a, ref, body, apply, then) {
@@ -222,6 +224,11 @@ const P = {
     if (mine) return `<p class="ex" style="margin:0 2px 8px">${head}</p>${bad}<div class="ls">${sentLines(s).map((l) => `<div class="it sp ${g[l.id][0] !== l.q ? "cg" : ""}">${pic(l.id)}<span class="nm">${nm(l.id)}</span><div>${l.ub ? `<span class="pl">${t("use by " + dn(l.ub), dn(l.ub) + " तक")}</span>` : ""}</div>${step("got", l.id, g[l.id][0], `${s.typed ? t("you wrote", "आपने लिखा") : t("we asked", "हमने माँगा")} ${l.q}`)}</div>`).join("")}</div>${plus}`;
     return `<p class="ex" style="margin:0 2px 8px">${ty ? head : s.quick ? t(`It left EB ${s.day === D.today ? "at " + s.at : "on " + dn(s.day)}. These are the numbers we asked for: change every one that is different.`, `EB से ${s.day === D.today ? s.at + " पर" : dn(s.day) + " को"} निकला। ये हमारे माँगे हुए number हैं: जो अलग आया उसे बदलें।`) : t(`EB sent this ${s.day === D.today ? "at " + s.at : "on " + dn(s.day)}. Change only what is different.`, `EB ने ${s.day === D.today ? s.at + " पर" : dn(s.day) + " को"} भेजा। जो अलग है वही बदलें।`)}</p>${bad}<div class="ls">${sentLines(s).map((l) => { const [q, d] = g[l.id], m = round(l.q - q - d); return `<div class="it sp ${q !== l.q || d ? "cg" : ""}">${pic(l.id)}<span class="nm">${nm(l.id)}</span><div>${l.ub ? `<span class="pl">${t("use by " + dn(l.ub), dn(l.ub) + " तक")}</span>` : ""}${m > 0 ? `<span class="pl bd">${m} ${t("missing", "कम")}</span>` : m < 0 ? `<span class="pl wn">${-m} ${t("extra", "ज़्यादा")}</span>` : ""}${d ? `<span class="pl bd">${d} ${t("damaged", "खराब")}</span>` : ""}</div>${step("got", l.id, q, `${s.quick ? t("we asked", "हमने माँगा") : t("sent", "भेजा")} ${l.q}`)}${q < l.q ? `<div class="tb full" style="margin:2px 0 0"><button data-a="dmg|${l.id}|0" aria-pressed="${!d}">${t("Did not come", "आया नहीं")}</button><button data-a="dmg|${l.id}|1" aria-pressed="${!!d}">${t("Came damaged", "खराब आया")}</button></div>${d && l.q - q > (half(l.id) ? 0.5 : 1) ? `<div class="full dm">${step("dm", l.id, d, t("came damaged", "खराब आया"))}</div>` : ""}` : ""}</div>`; }).join("")}</div>${plus}`;
   },
+  diff() {
+    const d = dcur(); if (!d) return `<div class="cd">Nothing to answer. Thank you.</div>`; const a = dif(d);
+    return `<p class="ex" style="margin:0 2px 8px">${KN[d.k]}, ${full(d.day)}: these numbers are not the same. How many did you really send?</p><div class="ls">${d.lines.map(([id, m, c]) => { const v = a[id], o = !!a["~" + id], b = (x, l) => `<button data-a="dfq|${id}|${x}" aria-pressed="${!o && v === x}">${l}</button>`;
+      return `<div class="it ${S.tried && v == null ? "ask" : ""}">${pic(id)}<div><span class="nm">${nm(id)}</span><span class="why">${m ? `${d.quick ? "On the list" : "You marked"}: ${many(m, id)}` : d.quick ? "Not on the list" : "You did not mark it"}. ${KN[d.k]} got: ${c ? many(c, id) : "none"}</span></div>${o ? step("dfn", id, v) : ""}<div class="tb full n3" style="margin:2px 0 0">${b(m, m ? `Sent ${m}` : "Sent none")}${b(c, c ? `Sent ${c}` : "Sent none")}<button data-a="dfo|${id}" aria-pressed="${o}">Other</button></div></div>`; }).join("")}</div>`;
+  },
   shelf() {
     const w = D.shelf[S.k]; if (!w) return `<div class="cd">${t("Nothing to take off.", "हटाने को कुछ नहीं।")}</div>`;
     const a = F.keep[w.id] || {}; return `<p class="ex" style="margin:0 2px 8px">${t("Look at the date on each box.", "हर box पर तारीख देखें।")}</p><div class="ls">${w.lines.map(([id, kind, q, ub]) => { const key = id + "~" + kind, v = a[key]; return `<div class="it ${S.tried && (!v || v === "k") ? "ask" : ""}">${pic(id)}<div><span class="nm">${nm(id)}</span><span class="why">${kind === "opened" ? t("opened tub, 5 days over", "खुला tub, 5 दिन पूरे") : kind === "check" ? t("may be past, about", "शायद पुराना, लगभग") + " " + (ub ? dn(ub) : "?") : `<u>${t("past its day", "तारीख निकल गई")}${ub ? ", " + dn(ub) : ""}</u>`}</span></div><div class="qn">${q}${half(id) ? `<small>${unit(id, q)}</small>` : ""}</div><div class="tb full" style="margin:2px 0 0"><button data-a="shf|${key}|x" aria-pressed="${v === "x"}">${t("Thrown", "फेंक दिया")}</button><button data-a="shf|${key}|k" aria-pressed="${!!v && v !== "x"}">${t("Still good", "अच्छा है")}</button></div>${v && v !== "x" ? days("shf", key, v === "k" ? "" : v) : ""}</div>`; }).join("")}</div>`;
@@ -229,10 +236,11 @@ const P = {
 };
 function ebHome() {
   const L = D.list, day = todaySends(), open = toSend(), cur = L && L.day === D.today;
-  const st = (s) => s.own ? `<span class="pl ok">Came ${esc(s.got_at)}</span>` : busy("sent", (L ? L.id : "") + s.k) ? `<span class="pl wn">Sending…</span>` : s.status === "sent" ? `<span class="pl ${s.late ? "wn" : ""}">${s.late ? "Not come yet" : "On the way"}</span>` : s.status === "received" ? (Object.keys(s.got).length ? `<span class="pl wn">${Object.keys(s.got).length} different</span>` : `<span class="pl ok">All came ${esc(s.got_at)}</span>`) : `<span class="pl">Not confirmed</span>`;
+  const st = (s) => s.own ? `<span class="pl ok">Came ${esc(s.got_at)}</span>` : busy("sent", (L ? L.id : "") + s.k) ? `<span class="pl wn">Sending…</span>` : s.status === "sent" ? `<span class="pl ${s.late ? "wn" : ""}">${s.late ? "Not come yet" : "On the way"}</span>` : s.status === "received" ? (Object.keys(s.got).length ? `<span class="pl wn">${other(s) ? `${other(s)} different` : "Boxes different"}</span>` : `<span class="pl ok">All came ${esc(s.got_at)}</span>`) : `<span class="pl">Not confirmed</span>`;
   const row = (k, right) => `<div class="kv"><div><b>${KN[k]}</b><small>${pieces(lines(k))}</small></div>${right}</div>`, hr = '<div class="hr"></div>';
   let top = "";
-  if (open.length) top = `<h3>Has it left?</h3><div class="cd now">${open.map((k) => row(k, btn(`go|send|${k}`, "Fill and send", "sm"))).join(hr)}</div>`;
+  if (diffs().length) top = `<h3>Please answer</h3>${diffs().map((d) => `<div class="cd kv now"><div><b>${KN[d.k]} got different numbers</b><small>${d.lines.length} ${d.lines.length === 1 ? "item" : "items"}, ${full(d.day)}</small></div>${btn("goDiff|" + d.id, "Open", "sm")}</div>`).join("")}`;
+  if (open.length) top += `<h3>Has it left?</h3><div class="cd now">${open.map((k) => row(k, btn(`go|send|${k}`, "Fill and send", "sm"))).join(hr)}</div>`;
   if (day.length) top += `<h3>Sent today</h3><div class="cd">${day.map((s) => `<button class="kv pln" data-a="go|send|${s.k}"><div><b>${KN[s.k]}${s.own ? "" : `, ${esc(s.at)}`}</b><small>${pieces(sentLines(s))}</small></div>${st(s)}</button>`).join(hr)}</div>`;
   if (!L) top += `<h3>What we need</h3><div class="cd">No list yet. It comes every night at 22:00.</div>`;
   else if (!cur) top += `<h3>What we need on ${full(L.day)}</h3><div class="cd">${KS.map((k) => row(k, `<span class="pl">by ${esc(D.reach[k])}</span>`)).join(hr)}<div class="gap"></div>${btn("go|send", "See the list", "gh")}</div>`;
@@ -267,6 +275,7 @@ const FOOT = {
   came() { const s = cur(); if (!s) return ""; const g = got(s);
     if (isOwn(s)) { const c = Object.keys(g).filter((id) => IT[id] && g[id][0] > 0).length; return btn("saveCame", t(`Save, ${c} ${c === 1 ? "item" : "items"} came`, `Save करें, ${c} item आए`), "", waiting() || !c) + (s.late ? "" : btn("late", t("Not come yet", "अभी नहीं आया"), "gh", waiting())); }
     const x = Object.keys(g).filter((id) => IT[id] && g[id][0] > 0 && !s.lines.some((l) => l[0] === id)).length, d = x + s.lines.filter(([id, q]) => g[id][0] !== q || g[id][1]).length; return btn("saveCame", d ? t(`Save, ${d} different`, `Save करें, ${d} अलग`) : t("All came", "सब आ गया"), "", waiting()) + (s.late || d ? "" : btn("late", t("Not come yet", "अभी नहीं आया"), "gh", waiting())); },
+  diff() { const d = dcur(); if (!d) return ""; const a = dif(d), f = d.lines.filter((l) => a[l[0]] != null).length; return `<p class="${S.err ? "bad" : ""}">${S.err || `${f} of ${d.lines.length} answered`}</p>${btn("saveDiff", "Save", "", waiting())}`; },
   shelf() { const w = D.shelf[S.k]; if (!w) return ""; const a = F.keep[w.id] || {}, f = w.lines.filter((l) => a[l[0] + "~" + l[1]] && a[l[0] + "~" + l[1]] !== "k").length; return `<p class="${S.err ? "bad" : ""}">${S.err || `${f} ${t("of", "/")} ${w.lines.length} ${t("checked", "देखे")}`}</p>${btn("saveShelf", t("Save", "Save करें"), "", waiting())}`; }
 };
 
@@ -279,7 +288,7 @@ function sheet() {
 }
 
 // ---- the frame
-const TITLE = { report: ["Week report", "Week report"], home: ["Home", "Home"], send: ["To send", "To send"], stock: ["Stock", "Stock"], week: ["Last 7 days", "7 दिन"], count: ["Count stock", "Stock गिनें"], off: ["Item off / on", "Item off / on"], came: ["EB's stock", "EB का माल"], shelf: ["Off the shelf", "Shelf से हटाएँ"] };
+const TITLE = { diff: ["What you sent", "What you sent"], report: ["Week report", "Week report"], home: ["Home", "Home"], send: ["To send", "To send"], stock: ["Stock", "Stock"], week: ["Last 7 days", "7 दिन"], count: ["Count stock", "Stock गिनें"], off: ["Item off / on", "Item off / on"], came: ["EB's stock", "EB का माल"], shelf: ["Off the shelf", "Shelf से हटाएँ"] };
 const strips = () => { const age = Date.now() - Date.parse(D.at), b = []; if (D.test) b.push(`<div class="strip">${t("Test: only founders see this. Nothing you tap is real.", "Test: यह सिर्फ़ founders को दिखता है। कुछ भी असली नहीं है।")}</div>`);
   if (age > 5 * 6e4) b.push(`<div class="strip bad">${t("Old numbers. The bot has been quiet since ", "पुराने number। Bot चुप है, आख़िरी बार: ")}${new Date(D.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" })}.</div>`);
   if (waiting()) b.push(`<div class="strip wait">${t("Saving. It can take a minute, you can go on.", "Save हो रहा है। 1 मिनट लग सकता है, आप आगे बढ़ें।")}</div>`); return b.join(""); };
@@ -287,7 +296,7 @@ function bar() { const e = root.querySelector("#bar"); if (e) e.innerHTML = stri
 function draw(top) {
   if (!D) return; const old = root.querySelector(".sc"), y = old && !top && old.dataset.p === S.page + S.k + S.tab ? old.scrollTop : 0, home = S.page === "home", foot = FOOT[S.page] ? FOOT[S.page]() : "";
   const nb = (a, i, l) => `<button data-a="${a}">${ico(i)}${l}</button>`, who = eb() ? "EB Team" : `${KN[S.role]} Kitchen`, nav = eb() ? [["home", "home", "Home"], ["send", "send", "To send"], ["stock", "stock", "Stock"]].concat(sees() ? [["report", "chart", "Report"]] : []) : [["home", "home", "Home"], ["stock", "stock", "Stock"], ["off", "power", "Off / On"]];
-  const dot = (p) => p === "send" ? toSend().length > 0 : p === "stock" && !eb() ? expiring(S.k).length > 0 : p === "off" && Object.keys(D.off[S.k]).some((i) => off(S.k, i).s === "fail");
+  const dot = (p) => p === "home" ? eb() && diffs().length > 0 : p === "send" ? toSend().length > 0 : p === "stock" && !eb() ? expiring(S.k).length > 0 : p === "off" && Object.keys(D.off[S.k]).some((i) => off(S.k, i).s === "fail");
   root.innerHTML = `<div class="hd">${home ? `<img src="../img/logo.png" alt="Eleven">` : nb("back", "back", t("Back", "वापस"))}<div class="t">${home ? "<small>Eleven Daily App</small>" : ""}<strong>${t(TITLE[S.page][0], TITLE[S.page][1])}</strong><em>${who}, ${S.page === "send" && D.list ? full(D.list.day) : full(D.today)}</em></div>${home ? (eb() ? "" : `<button class="lg" data-a="tongue">${LANG === "en" ? "हिंदी" : "English"}</button>`) : nb("home", "home", "Home")}</div>
     ${FOUNDER && home ? `<div class="view">${[["ELEVEN", "EB team"], ["HSR", "HSR"], ["BEL", "Bellandur"]].map(([r, l]) => `<button data-a="role|${r}" aria-pressed="${S.role === r}">${l}</button>`).join("")}</div>` : ""}<div id="bar">${strips()}</div>
     <div class="sc" data-p="${S.page + S.k + S.tab}">${P[S.page]()}</div>${foot ? `<div class="ft">${foot}</div>` : `<nav class="nv${nav.length === 4 ? " four" : ""}">${nav.map(([p, i, l]) => `<button data-a="${p === "home" ? "home" : "go|" + p + (p === "stock" ? "||in" : "")}" aria-selected="${S.page === p || (S.page === "week" && p === (sees() ? "report" : "stock"))}">${ico(i)}${l}${dot(p) ? '<i class="dot"></i>' : ""}</button>`).join("")}</nav>`}
@@ -301,12 +310,18 @@ const footer = () => { const f = root.querySelector(".ft"); if (f) f.innerHTML =
 const clamp = (v, id) => { const s = half(id) ? 0.5 : 1; return Math.min(999, Math.max(0, Math.round(v / s) * s)); };
 const SET = { cnt: (id, v) => { if (v == null) delete cnt(S.k)[id]; else cnt(S.k)[id] = v; }, snd: (id, v) => { const key = D.list.id + "|" + S.k, c = F.send[key] || (F.send[key] = {}); c[id] = Object.assign({}, c[id], { q: v == null ? 0 : Math.round(v) }); },
   got: (id, v) => { const g = got(cur()), q = asked(id), [q0, d] = g[id], all = d > 0 && round(q0 + d) >= q, rest = Math.max(0, round(q - (v || 0))); g[id] = [v || 0, all ? rest : Math.min(d, rest)]; },      // all the rest came damaged: still all of it
-  dm: (id, v) => { const g = got(cur()); g[id][1] = Math.min(v || 0, Math.max(0, round(asked(id) - g[id][0]))); } };
+  dm: (id, v) => { const g = got(cur()); g[id][1] = Math.min(v || 0, Math.max(0, round(asked(id) - g[id][0]))); }, dfn: (id, v) => { dif(dcur())[id] = v; } };
 const asked = (id) => { const ln = cur().lines.filter((l) => l[0] === id)[0]; return ln ? ln[1] : 0; };
-const GET = { cnt: (id) => cnt(S.k)[id], snd: (id) => lines(S.k).filter((x) => x.id === id)[0].q, got: (id) => got(cur())[id][0], dm: (id) => got(cur())[id][1] };
+const GET = { cnt: (id) => cnt(S.k)[id], snd: (id) => lines(S.k).filter((x) => x.id === id)[0].q, got: (id) => got(cur())[id][0], dm: (id) => got(cur())[id][1], dfn: (id) => dif(dcur())[id] };
 function bump(a, id, d) { const v = GET[a](id), s = a !== "snd" && half(id) ? 0.5 : 1; SET[a](id, v == null ? (+d > 0 ? s : 0) : clamp(v + d * s, id)); S.err = ""; S.sure = ""; keep(); draw(); }
 const X = {
-  cnt: (id, d) => bump("cnt", id, d), snd: (id, d) => bump("snd", id, d), got: (id, d) => bump("got", id, d), dm: (id, d) => bump("dm", id, d),
+  cnt: (id, d) => bump("cnt", id, d), snd: (id, d) => bump("snd", id, d), got: (id, d) => bump("got", id, d), dm: (id, d) => bump("dm", id, d), dfn: (id, d) => bump("dfn", id, d),
+  goDiff(id) { S.sid = id; X.go("diff"); }, dfq(id, x) { const a = dif(dcur()); a[id] = +x; delete a["~" + id]; S.err = ""; keep(); draw(); }, dfo(id) { const a = dif(dcur()); a["~" + id] = 1; a[id] = null; keep(); draw(); },
+  saveDiff() {
+    const d = dcur(), a = dif(d), l = {}; d.lines.forEach(([id]) => { if (a[id] != null) l[id] = a[id]; });
+    const miss = d.lines.length - Object.keys(l).length; if (miss) { S.tried = true; S.err = `${miss} still to answer.`; draw(); const e = root.querySelector(".it.ask"); if (e) e.scrollIntoView({ block: "center" }); return; }
+    act("told", d.id, { sid: d.id, l }, () => { D.diff = diffs().filter((x) => x.id !== d.id); }, X.home0);
+  },
   go(p, k, tab) { if (p !== S.page) S.hist.push(S.page); S.page = p; if (k) S.k = k; if (p === "came") { const s = openSends(S.k)[0] || own(S.k); S.sid = s ? s.id : ""; } if (tab) S.tab = tab; S.sheet = null; S.open = null; S.err = ""; S.tried = false; S.sure = ""; draw(1); },
   home() { S.page = "home"; S.hist = []; S.sheet = null; S.open = null; S.err = ""; S.tried = false; draw(1); },
   back() { if (S.sheet) { S.sheet = null; return draw(); } S.page = S.hist.pop() || "home"; S.open = null; S.err = ""; S.tried = false; draw(1); },
