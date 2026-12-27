@@ -8,12 +8,12 @@
 const tg = window.Telegram && window.Telegram.WebApp, INBOX = ((window.ELEVEN && window.ELEVEN.INBOX) || "").replace(/\/$/, "");
 const root = document.getElementById("root"), KN = { HSR: "HSR", BEL: "Bellandur" }, KS = ["HSR", "BEL"];
 let BASE = null, D = null, IT = {}, FOUNDER = false, ME = "", LANG = "en", timer = 0, toastT = 0;
-const S = { wk: null, rk: "ALL", more: "", role: "", page: "home", k: "HSR", tab: "in", q: "", sheet: null, open: null, skip: false, pack: false, toast: "", hist: [], err: "", sure: "", tried: false, sid: "" };
+const S = { wk: null, tp: 0, rk: "ALL", more: "", role: "", page: "home", k: "HSR", tab: "in", q: "", sheet: null, open: null, skip: false, pack: false, toast: "", hist: [], err: "", sure: "", tried: false, sid: "" };
 // The taps on their way: [{id, a, ref, at, apply, ok}]. What the page shows is always the bot's last word (BASE) with these
 // played on top, in order: a tap that fails is taken out and only its own change goes. `ref`: what it belongs to (a kitchen, a
 // list, a delivery, a card). In test the bot changes nothing, so a tap that went through stays on top (ok).
 const W = [];
-const F = { cnt: {}, ub: {}, send: {}, got: {}, gsig: {}, keep: {}, dif: {} };       // what is being filled, kept on the phone at every touch, until the bot has it
+const F = { cnt: {}, ub: {}, send: {}, got: {}, gsig: {}, keep: {}, dif: {}, cost: {} };       // what is being filled, kept on the phone at every touch, until the bot has it
 const DRAFT = "eleven-app-draft", ONWAY = "eleven-app-wait", KEEP_MS = 20 * 36e5;
 
 const ICON = { home: "M3 11l9-8 9 8M5 9.5V20h5v-6h4v6h5V9.5", back: "M15 5l-7 7 7 7", stock: "M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8",
@@ -81,7 +81,7 @@ const waiting = () => W.filter((w) => !w.ok).length, busy = (a, ref) => W.some((
 function rebuild() { D = copy(BASE); index(); W.forEach((w) => { try { if (w.apply) w.apply(w); } catch (e) { /* the bot's numbers changed under it */ } }); }
 function onway() { try { localStorage.setItem(ONWAY, JSON.stringify(W.filter((w) => !w.ok).map((w) => ({ id: w.id, a: w.a, ref: w.ref, at: w.at })))); } catch (e) { /* private mode */ } }
 function wipe(w) {                                                // the bot has it: only now what was filled goes from the phone
-  if (w.a === "count") { delete F.cnt[w.ref]; delete F.ub[w.ref]; } if (w.a === "came") { delete F.got[w.ref]; delete F.gsig[w.ref]; } if (w.a === "shelf") delete F.keep[w.ref]; if (w.a === "told") delete F.dif[w.ref];
+  if (w.a === "count") { delete F.cnt[w.ref]; delete F.ub[w.ref]; } if (w.a === "came") { delete F.got[w.ref]; delete F.gsig[w.ref]; } if (w.a === "shelf") delete F.keep[w.ref]; if (w.a === "told") delete F.dif[w.ref]; if (w.a === "cost") F.cost = {};
   if (w.a === "sent") delete F.send[w.ref.slice(0, -3) + "|" + w.ref.slice(-3)]; keep();                // its ref: the list and the kitchen
 }
 function act(a, ref, body, apply, then) {
@@ -104,7 +104,7 @@ function look() {                                                  // ask for fr
   clearTimeout(timer);
   return post("/form", { init: tg.initData }).then((r) => {
     const fresh = r && r.ok && (r.app || r.data);
-    if (fresh && fresh.app) { BASE = fresh; settle(); rebuild(); if (quiet()) draw(); else bar(); }
+    if (fresh && fresh.app) { BASE = fresh; BASE.own = r.own || null; settle(); rebuild(); if (quiet()) draw(); else bar(); }
   }, () => { /* no internet: tried again below */ }).then(() => { clearTimeout(timer); timer = setTimeout(look, waiting() ? 6000 : 60000); });
 }
 const quiet = () => !document.activeElement || !root.contains(document.activeElement) || ["INPUT", "SELECT"].indexOf(document.activeElement.tagName) < 0;
@@ -113,6 +113,7 @@ function say(m, ms) { S.toast = m; draw(); clearTimeout(toastT); toastT = setTim
 
 // ---- pieces of a page
 const pic = (id) => window.EF_IMG && window.EF_IMG[id] ? `<img class="pc" src="../img/${window.EF_IMG[id]}" alt="" loading="lazy">` : `<span class="pc ${IT[id].g === "packaging" ? "pk" : ""}">${ico(GI[IT[id].g] || "cake")}</span>`;
+const seg = (a, now, act_) => `<div class="tb n${a.length}">${a.map(([v, l]) => `<button data-a="${act_}|${v}" aria-pressed="${v === now}">${l}</button>`).join("")}</div>`;
 const btn = (a, label, cls, dis) => `<button class="bt ${cls || ""}" data-a="${a}" ${dis ? "disabled" : ""}>${label}</button>`;
 const two = (act_, cur, label) => `<div class="tb">${KS.map((k) => `<button data-a="${act_}|${k}" aria-pressed="${cur === k}">${label ? label(k) : KN[k]}</button>`).join("")}</div>`;
 const step = (a, id, v, note, odd) => `<div class="st ${odd ? "odd" : ""}"><button data-a="${a}|${id}|-1" aria-label="${t("One less", "एक कम")}">−</button><input type="text" inputmode="${half(id) ? "decimal" : "numeric"}" maxlength="5" data-n="${a}|${id}" value="${v == null ? "" : v}" placeholder="–" aria-label="${nm(id)}"><button data-a="${a}|${id}|1" aria-label="${t("One more", "एक ज़्यादा")}">+</button>${note ? `<small>${note}</small>` : ""}</div>`;
@@ -141,6 +142,18 @@ function pdfData() {
   return { d: `${full(L.day)} ${d.getUTCFullYear()}`, at: `${now.getUTCDate()} ${MO[now.getUTCMonth()]}, ${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())}`, k };
 }
 const pdfBtn = () => D.list && pdfData().k.length ? `<button class="ln pdf" data-a="pdf"><span>PDF to share on WhatsApp</span>${ico("share")}</button>` : "";
+
+// ---- what was thrown. more: more than we asked, or not asked at all; old: from before the daily list (each: the line, the pill, its colour)
+const WY = { asked: ["Sent as asked, did not sell", "not sold", ""], more: ["Sent more than we asked", "more than asked", "bdt"], dmg: ["Came damaged", "came damaged", "bdt"], other: ["Dropped or spoiled in our kitchen", "spoiled with us", ""], old: ["Old stock, from before our daily list", "old stock", ""] };
+const waste = () => D.wastage || [], qty = ([p, b]) => [p ? `${p} ${p === 1 ? "piece" : "pieces"}` : "", b ? `${b} ${b === 1 ? "tub" : "tubs"}` : ""].filter(Boolean).join(", ");
+function wasteLines(w, k) {                                        // one line an item, the most first, the tubs after the pieces
+  const by = {}; (k === "ALL" ? KS : [k]).forEach((x) => w.k[x].l.forEach(([id, q, c]) => { if (!IT[id]) return; const y = by[id] || (by[id] = { id, q: 0, w: {} }); y.q = round(y.q + q); y.w[c] = round((y.w[c] || 0) + q); }));
+  return Object.keys(by).map((id) => by[id]).sort((a, b) => half(a.id) - half(b.id) || b.q - a.q || (IT[a.id].n < IT[b.id].n ? -1 : 1));
+}
+function wasteSum(L) {
+  const s = { p: 0, t: 0, v: 0, why: {} }; L.forEach((x) => { const i = half(x.id) ? 1 : 0, c = D.own ? D.own.cost[x.id] : 0; if (i) s.t = round(s.t + x.q); else s.p = round(s.p + x.q); s.v += x.q * (c || 0); Object.keys(x.w).forEach((r) => { const y = s.why[r] || (s.why[r] = [0, 0, 0]); y[i] = round(y[i] + x.w[r]); y[2] += x.w[r] * (c || 0); }); });
+  return s;
+}
 
 // ---- pages
 const P = {
@@ -171,13 +184,12 @@ const P = {
   report() {
     const W_ = D.report.weeks, w = W_[wkNow()] || W_[0]; if (!w) return `<div class="cd">The first report comes with the first day we have recorded.</div>`;
     const k = S.rk, r = w.k[k], so = w.now && w.last <= w.to, inWeek = `${full(w.from)} to ${full(so ? w.last : w.to)}${so ? ", so far" : ""}`, P1 = (id) => IT[id] && IT[id].u === "piece";
-    const seg = (a, now, act) => `<div class="tb n${a.length}">${a.map(([v, l]) => `<button data-a="${act}|${v}" aria-pressed="${v === now}">${l}</button>`).join("")}</div>`;
     const bar = (v, c) => `<span class="br"><i class="${c || ""}" style="width:${Math.max(2, Math.min(100, v))}%"></i></span>`;
     const when = (d) => k === "ALL" ? KS.map((x) => [KN[x], w.k[x].days.filter((y) => y[0] === d)[0][5]]).filter((x) => x[1]).map((x) => `${x[0]} ${x[1]}`).join(", ") : w.k[k].days.filter((y) => y[0] === d)[0][5];
     const day = ([d, out, ask, ok, more, , state, lo, hi]) => `<div class="dy"><div class="kv"><b>${full(d)}</b><b class="${out == null ? "" : "bdt"}">${out == null ? "–" : out + "% out"}</b></div>${out == null ? "" : bar(out, "bd")}<small>${out != null && hi - lo >= 15 && state === "ok" ? `${hi}% before the delivery, ${lo}% after. ` : ""}${state === "ok" ? `We asked for ${ask} pieces, ${ok} came${more ? `, ${more} more not asked for` : ""}. Written at ${esc(when(d))}.` : state === "nolist" ? "No list went out for this day." : state === "wait" ? `We asked for ${ask} pieces. Not come yet.` : `We asked for ${ask} pieces. <u>Nobody wrote what came.</u>`}</small></div>`;
     const WHY = { late: ["Before the delivery was checked in"], norec: ["Asked for, nobody wrote that it came"], short: ["Asked for, did not come or came short"], sold: ["Came, then finished"], ours: ["Not on our list", "our part"] };
     const why = Object.keys(WHY).filter((c) => r.why[c] || r.cost[c]).sort((a, b) => (r.why[b] || 0) - (r.why[a] || 0)).map((c) => `<div class="dy"><div class="kv"><span>${WHY[c][0]}${WHY[c][1] ? ` <span class="pl">${WHY[c][1]}</span>` : ""}</span><b>${r.why[c] ? r.why[c] + "%" : "under 1%"}</b></div>${bar(100 * (r.why[c] || 0) / Math.max(r.out, 1), c === "ours" ? "" : "bd")}${r.cost[c] ? `<small>${rs(r.cost[c])} of the sales missed</small>` : ""}</div>`).join("");
-    const TW = { unasked: "sent, but not on our list", over: "sent more than we asked", asked: "on our list, did not sell", before: "came before our list began", other: "damaged or other" }, tw = {}; r.thrown.forEach(([id, q, c]) => { const x = tw[c] || (tw[c] = [0, 0]); x[P1(id) ? 0 : 1] = round(x[P1(id) ? 0 : 1] + q); });
+    const TW = { unasked: "Sent, but not on our list", over: "Sent more than we asked", asked: "Sent as asked, did not sell", dmg: "Came damaged", before: "Old stock, from before our list", other: "Dropped or spoiled in our kitchen" }, tw = {}; r.thrown.forEach(([id, q, c]) => { const x = tw[c] || (tw[c] = [0, 0]); x[P1(id) ? 0 : 1] = round(x[P1(id) ? 0 : 1] + q); });
     const amount = ([p, b]) => [p ? `${p} ${p === 1 ? "piece" : "pieces"}` : "", b ? `${b} ${b === 1 ? "tub" : "tubs"}` : ""].filter(Boolean).join(", "), all = Object.keys(tw).reduce((a, c) => [round(a[0] + tw[c][0]), round(a[1] + tw[c][1])], [0, 0]);
     const B = D.report.bake.filter(([id]) => IT[id]).map(([id, a, b]) => [id, k === "BEL" ? 0 : a, k === "HSR" ? 0 : b]).filter((x) => x[1] + x[2] >= 0.3), per = (x) => x >= 0.95 ? `${Math.round(x * 10) / 10} a day` : `${Math.max(1, Math.round(x * 7))} a week`;
     return (W_.length > 1 ? seg(W_.map((x, i) => [i, wkName(x)]), W_.indexOf(w), "wk") : "") + seg([["ALL", "Both"], ["HSR", "HSR"], ["BEL", "Bellandur"]], k, "rk") + `<p class="ex" style="margin:0 2px 8px">${inWeek}</p>` +
@@ -185,11 +197,34 @@ const P = {
       (r.help.length ? `<h3>What would help most</h3><div class="cd"><ol class="hp">${r.help.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div>` : "") +
       `<h3>Day by day</h3><div class="cd">${r.days.map(day).join("")}</div>` + (why ? `<h3>Why it was out of stock</h3><div class="cd">${why}</div>` : "") +
       (r.top.length ? `<h3>What cost the most sales</h3><div class="ls">${r.top.slice(0, S.more === "top" ? 8 : 4).filter((x) => IT[x[0]]).map(([id, q, v, c, o]) => `<div class="it">${pic(id)}<div><span class="nm">${nm(id)}</span><span class="why">out ${o}% of the time: ${WHY[c][0].toLowerCase()}</span></div><div class="qn sm">${rs(v)}</div></div>`).join("")}</div>${r.top.length > 4 && S.more !== "top" ? `<button class="ln" data-a="more|top"><span>Show ${r.top.length - 4} more</span><span>⌄</span></button>` : ""}` : "") +
-      `<h3>Thrown, and why</h3><div class="cd">${r.thrown.length ? ["unasked", "over", "asked", "other", "before"].filter((c) => tw[c]).map((c) => `<div class="kv tr"><span>${TW[c]}</span><b class="${c === "unasked" || c === "over" ? "bdt" : ""}">${amount(tw[c])}</b></div>`).join("") + (r.tv ? `<small class="ft2">${rs(r.tv)} at menu price, without the tubs.</small>` : "") : "Nothing was marked as thrown."}</div>${r.thrown.length ? (S.more === "thr" ? `<div class="ls" style="margin-top:8px">${r.thrown.filter((x) => IT[x[0]]).map(([id, q, c]) => `<div class="it">${pic(id)}<div><span class="nm">${nm(id)}</span><span class="why">${TW[c]}</span></div><div class="qn">${q}${half(id) ? `<small>${unit(id, q)}</small>` : ""}</div></div>`).join("")}</div>` : `<button class="ln" data-a="more|thr"><span>See each item</span><span>⌄</span></button>`) : ""}` +
+      `<h3>Thrown, and why</h3><div class="cd">${r.thrown.length ? ["asked", "over", "unasked", "dmg", "other", "before"].filter((c) => tw[c]).map((c) => `<div class="kv tr"><span>${TW[c]}</span><b class="${c === "unasked" || c === "over" || c === "dmg" ? "bdt" : ""}">${amount(tw[c])}</b></div>`).join("") + (r.tv ? `<small class="ft2">${rs(r.tv)} at menu price, without the tubs.</small>` : "") : "Nothing was marked as thrown."}</div>${r.thrown.length && waste().length ? `<button class="ln" data-a="go|waste"><span>Item by item, with the reason</span><span>›</span></button>` : ""}` +
       (B.length ? `<h3>What the ${k === "ALL" ? "two kitchens need" : "kitchen needs"}, at the usual rate</h3><div class="ls">${B.slice(0, S.more === "bake" ? 40 : 6).map(([id, a, b]) => `<div class="it">${pic(id)}<div><span class="nm">${nm(id)}</span>${k === "ALL" ? `<span class="why">HSR ${per(a)}, Bellandur ${per(b)}</span>` : ""}</div><div class="qn sm">${per(a + b)}</div></div>`).join("")}</div>${B.length > 6 && S.more !== "bake" ? `<button class="ln" data-a="more|bake"><span>Show all ${B.length}</span><span>⌄</span></button>` : ""}` : "") +
       (r.never.length ? `<h3>On the menu, not sent for 2 weeks</h3><div class="cd">${esc(r.never.join(", "))}<small class="ft2">Send one, or we take it off the menu.</small></div>` : "") +
       `<button class="ln" data-a="go|week|${k === "ALL" ? "HSR" : k}"><span>Item by item: sent, sold, thrown</span><span>›</span></button><button class="ln" data-a="more|how"><span>How this is counted</span><span>⌄</span></button>` +
       (S.more === "how" ? `<div class="cd" style="margin-top:8px"><small class="ft2" style="margin:0">A dessert is out when an item it needs has none on the shelf. New stock counts from the moment our kitchen writes that it came. ${r.menu} desserts are counted; the ones you no longer make are not. Late evening hours weigh more, because customers order more then.<br><br>Sales missed: what each dessert sells on an average December day, for the hours it was out, at menu price. Customers who left because too little was there are not in it, so the real number is higher.<br><br>Recorded in ${r.rec[4]} ${r.rec[4] === 1 ? "day" : "days"}: our list ${r.rec[0]}, "Sent" from EB ${r.rec[1]}, what came ${r.rec[2]}, stock counts ${r.rec[3]}${k === "ALL" ? " (of both kitchens)" : ""}.</small></div>` : "");
+  },
+  // what was thrown, item by item, with the reason (bot/thrown.py). Rupees stand here only on the owner's and the founders' phones (D.own)
+  waste() {
+    const W_ = waste(), w = W_[S.tp] || W_[0], k = S.rk; if (!w) return `<div class="cd">Nothing is written down yet.</div>`;
+    const L = wasteLines(w, k), T_ = wasteSum(L), own_ = !!D.own, ks = k === "ALL" ? KS : [k], no = ks.filter((x) => w.k[x].no.length).map((x) => `${KN[x]} on ${w.k[x].no.map(dn).join(", ")}`);
+    const why = Object.keys(WY).filter((c) => T_.why[c]), left = own_ ? L.filter((x) => D.own.cost[x.id] == null) : [];
+    return seg(W_.map((x, i) => [i, x.n]), W_.indexOf(w), "tp") + seg([["ALL", "Both"], ["HSR", "HSR"], ["BEL", "Bellandur"]], k, "rk") +
+      `<p class="ex" style="margin:0 2px 8px">${full(w.from)} to ${full(w.to)}.</p>` +
+      `<div class="cd now"><div class="hx"><strong>${T_.p}</strong><div><b>${T_.p === 1 ? "piece" : "pieces"} thrown${T_.t ? `, and ${T_.t} ${T_.t === 1 ? "tub" : "tubs"} of filling` : ""}</b>${own_ && L.length ? `<small>${left.length ? "At least " : ""}${rs(Math.round(T_.v))} at your cost</small>` : ""}</div></div>` +
+      (own_ && left.length ? `<div class="hr"></div><button class="kv pln" data-a="go|costs"><div><b>${left.length} ${left.length === 1 ? "item has" : "items have"} no cost yet</b><small>Add ${left.length === 1 ? "it" : "them"} and the total is complete</small></div><span class="pl wn">Add</span></button>` : "") + `</div>` +
+      (why.length ? `<h3>Why</h3><div class="cd">${why.map((c) => `<div class="kv tr"><span>${WY[c][0]}${T_.why[c][2] ? `<small>${left.length ? "at least " : ""}${rs(Math.round(T_.why[c][2]))}</small>` : ""}</span><b class="${WY[c][2]}">${qty(T_.why[c])}</b></div>`).join("")}</div>` : "") +
+      (L.length ? `<h3>Item by item</h3><div class="ls">${L.map((x) => { const c = own_ ? D.own.cost[x.id] : null; return `<div class="it">${pic(x.id)}<div><span class="nm">${nm(x.id)}</span>${Object.keys(WY).filter((r) => x.w[r]).map((r) => `<span class="pl ${WY[r][2] === "bdt" ? "bd" : r === "asked" ? "wn" : ""}">${x.w[r]} ${WY[r][1]}</span>`).join("")}</div><div class="qn">${x.q}${half(x.id) ? `<small>${unit(x.id, x.q)}</small>` : ""}${own_ ? `<small>${c == null ? "no cost" : rs(Math.round(x.q * c))}</small>` : ""}</div></div>`; }).join("")}</div>` : "") +
+      (no.length ? `<p class="ex" style="margin:10px 2px 0">Not written down, so not in these numbers: ${no.join("; ")}.</p>` : "") +
+      (own_ ? `<button class="ln" data-a="go|costs"><span>Your cost of each item</span><span>›</span></button>` : "") +
+      `<button class="ln" data-a="more|whow"><span>How this is counted</span><span>⌄</span></button>` + (S.more === "whow" ? `<div class="cd" style="margin-top:8px"><small class="ft2" style="margin:0">Every morning each kitchen takes off the shelf what is past its day and marks it as thrown. What came damaged is what the kitchen wrote when the delivery came.<br><br>The reason: we look up the delivery a piece came with. Up to the number on our list it is "sent as asked, not sold"; above it, "sent more than we asked".${own_ ? "<br><br>Cost is what one piece, or one 100 g tub, costs you to make. Only you and our founders see it." : ""}</small></div>` : "");
+  },
+  costs() {
+    if (!D.own) return `<div class="cd">Only EB's owner sees this.</div>`; if (busy("cost", "cost")) return `<div class="cd">Saving…</div>`;
+    const thrown_ = {}; waste().forEach((w) => wasteLines(w, "ALL").forEach((x) => { thrown_[x.id] = 1; }));
+    const all = foods().concat((D.more || []).map((x) => x[0]).filter((id) => IT[id].g !== "packaging" && thrown_[id])), has = (id) => D.own.cost[id] != null;
+    const line = (id) => `<div class="it">${pic(id)}<div><span class="nm">${nm(id)}</span><span class="why">${half(id) ? "one 100 g tub" : "one piece"}</span></div><div class="rp"><span>₹</span><input type="text" inputmode="decimal" maxlength="7" data-c="${id}" value="${F.cost[id] !== undefined ? (F.cost[id] == null ? "" : F.cost[id]) : has(id) ? D.own.cost[id] : ""}" placeholder="–" aria-label="Cost of ${nm(id)} in rupees"></div></div>`;
+    const A = all.filter((id) => !has(id) && thrown_[id]), B = all.filter((id) => !has(id) && !thrown_[id]), C = all.filter(has);
+    return `<p class="ex" style="margin:0 2px 4px">What one costs you to make, in rupees. Only you and our founders see this page.</p>` + [["Thrown, and no cost yet", A], ["No cost yet", B], ["From your costing", C]].map(([h, a]) => a.length ? `<h3>${h}</h3><div class="ls">${a.map(line).join("")}</div>` : "").join("");
   },
   week() {
     const w = D.week[S.k] || {}, v = (x) => x == null ? "–" : x, a = Object.keys(w).filter((i) => IT[i]).sort((x, y) => (w[y][2] || 0) - (w[x][2] || 0) || (w[y][1] || 0) - (w[x][1] || 0));
@@ -246,6 +281,7 @@ function ebHome() {
   else if (!cur) top += `<h3>What we need on ${full(L.day)}</h3><div class="cd">${KS.map((k) => row(k, `<span class="pl">by ${esc(D.reach[k])}</span>`)).join(hr)}<div class="gap"></div>${btn("go|send", "See the list", "gh")}</div>`;
   const R = sees() && (D.report.weeks[D.report.show || 0] || D.report.weeks[0]), r = R && R.k.ALL;
   return top + (r && r.out != null ? `<h3>${wkName(R)}</h3><button class="cd kv" data-a="go|report"><span><b>${r.out}% of the menu out of stock</b><small>${r.md ? `At least ${rs(r.missed[1])} of sales missed` : "See why, and what was thrown"}</small></span><span>›</span></button>` : "") +
+    (waste().length ? `<h3>Wastage</h3><button class="cd kv" data-a="go|waste"><span><b>${qty((({ p, t: b }) => [p, b])(wasteSum(wasteLines(waste()[0], "ALL")))) || "Nothing thrown"}</b><small>${waste()[0].n}, item by item, with the reason</small></span><span>›</span></button>` : "") +
     (D.ask ? `<button class="ln" data-a="quiz"><span>${D.ask === 1 ? "1 short question" : `${D.ask} short questions`} for you</span><span>›</span></button>` : "") +
     `<h3>Stock now</h3>${KS.map((k) => `<button class="cd" data-a="go|stock|${k}|in"><span class="kv" style="margin-bottom:9px"><b>${KN[k]}</b><small>${counted(k)} ›</small></span><span class="tri">${tri(k)}</span></button>`).join("")}`;
 }
@@ -266,6 +302,7 @@ const odd = (id, v) => { if (v == null) return false; const now = n(S.k, id), ca
 
 // ---- what stands under a page instead of the menu
 const FOOT = {
+  costs() { if (!D.own || busy("cost", "cost")) return ""; const c = Object.keys(F.cost).length; return `<p class="${S.err ? "bad" : ""}">${S.err || (c ? `${c} changed` : "Type a cost, then save")}</p>${btn("saveCost", "Save costs", "", waiting() || !c)}`; },
   send() {
     const L = D.list, k = S.k; if (!L || sentTo(k).length) return ""; if (busy("sent", L.id + k)) return `<p>Saving…</p>`;
     if (!isToday()) return `<p>Nothing to fill now. On ${full(L.day)}, tap Sent when it leaves.</p>`;
@@ -288,7 +325,7 @@ function sheet() {
 }
 
 // ---- the frame
-const TITLE = { diff: ["What you sent", "What you sent"], report: ["Week report", "Week report"], home: ["Home", "Home"], send: ["To send", "To send"], stock: ["Stock", "Stock"], week: ["Last 7 days", "7 दिन"], count: ["Count stock", "Stock गिनें"], off: ["Item off / on", "Item off / on"], came: ["EB's stock", "EB का माल"], shelf: ["Off the shelf", "Shelf से हटाएँ"] };
+const TITLE = { waste: ["Wastage", "Wastage"], costs: ["Your costs", "Your costs"], diff: ["What you sent", "What you sent"], report: ["Week report", "Week report"], home: ["Home", "Home"], send: ["To send", "To send"], stock: ["Stock", "Stock"], week: ["Last 7 days", "7 दिन"], count: ["Count stock", "Stock गिनें"], off: ["Item off / on", "Item off / on"], came: ["EB's stock", "EB का माल"], shelf: ["Off the shelf", "Shelf से हटाएँ"] };
 const strips = () => { const age = Date.now() - Date.parse(D.at), b = []; if (D.test) b.push(`<div class="strip">${t("Test: only founders see this. Nothing you tap is real.", "Test: यह सिर्फ़ founders को दिखता है। कुछ भी असली नहीं है।")}</div>`);
   if (age > 5 * 6e4) b.push(`<div class="strip bad">${t("Old numbers. The bot has been quiet since ", "पुराने number। Bot चुप है, आख़िरी बार: ")}${new Date(D.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" })}.</div>`);
   if (waiting()) b.push(`<div class="strip wait">${t("Saving. It can take a minute, you can go on.", "Save हो रहा है। 1 मिनट लग सकता है, आप आगे बढ़ें।")}</div>`); return b.join(""); };
@@ -299,7 +336,7 @@ function draw(top) {
   const dot = (p) => p === "home" ? eb() && diffs().length > 0 : p === "send" ? toSend().length > 0 : p === "stock" && !eb() ? expiring(S.k).length > 0 : p === "off" && Object.keys(D.off[S.k]).some((i) => off(S.k, i).s === "fail");
   root.innerHTML = `<div class="hd">${home ? `<img src="../img/logo.png" alt="Eleven">` : nb("back", "back", t("Back", "वापस"))}<div class="t">${home ? "<small>Eleven Daily App</small>" : ""}<strong>${t(TITLE[S.page][0], TITLE[S.page][1])}</strong><em>${who}, ${S.page === "send" && D.list ? full(D.list.day) : full(D.today)}</em></div>${home ? (eb() ? "" : `<button class="lg" data-a="tongue">${LANG === "en" ? "हिंदी" : "English"}</button>`) : nb("home", "home", "Home")}</div>
     ${FOUNDER && home ? `<div class="view">${[["ELEVEN", "EB team"], ["HSR", "HSR"], ["BEL", "Bellandur"]].map(([r, l]) => `<button data-a="role|${r}" aria-pressed="${S.role === r}">${l}</button>`).join("")}</div>` : ""}<div id="bar">${strips()}</div>
-    <div class="sc" data-p="${S.page + S.k + S.tab}">${P[S.page]()}</div>${foot ? `<div class="ft">${foot}</div>` : `<nav class="nv${nav.length === 4 ? " four" : ""}">${nav.map(([p, i, l]) => `<button data-a="${p === "home" ? "home" : "go|" + p + (p === "stock" ? "||in" : "")}" aria-selected="${S.page === p || (S.page === "week" && p === (sees() ? "report" : "stock"))}">${ico(i)}${l}${dot(p) ? '<i class="dot"></i>' : ""}</button>`).join("")}</nav>`}
+    <div class="sc" data-p="${S.page + S.k + S.tab}">${P[S.page]()}</div>${foot ? `<div class="ft">${foot}</div>` : `<nav class="nv${nav.length === 4 ? " four" : ""}">${nav.map(([p, i, l]) => `<button data-a="${p === "home" ? "home" : "go|" + p + (p === "stock" ? "||in" : "")}" aria-selected="${S.page === p || (["week", "waste", "costs"].indexOf(S.page) >= 0 && p === (sees() ? "report" : "stock"))}">${ico(i)}${l}${dot(p) ? '<i class="dot"></i>' : ""}</button>`).join("")}</nav>`}
     ${S.sheet ? `<div class="ov"><div class="sh" role="dialog" aria-modal="true">${sheet()}</div></div>` : ""}${S.toast ? `<div class="ts" role="status">${esc(S.toast)}</div>` : ""}`;
   root.querySelector(".sc").scrollTop = y;
   try { if (home && !S.sheet) tg.BackButton.hide(); else tg.BackButton.show(); } catch (e) { /* an older Telegram: the page's own Back does it */ }
@@ -322,12 +359,18 @@ const X = {
     const miss = d.lines.length - Object.keys(l).length; if (miss) { S.tried = true; S.err = `${miss} still to answer.`; draw(); const e = root.querySelector(".it.ask"); if (e) e.scrollIntoView({ block: "center" }); return; }
     act("told", d.id, { sid: d.id, l }, () => { D.diff = diffs().filter((x) => x.id !== d.id); }, X.home0);
   },
+  saveCost() {
+    const l = {}, bad = Object.keys(F.cost).filter((id) => { const v = F.cost[id]; if (v === null) { if (D.own.cost[id] != null) l[id] = null; return false; } l[id] = v; return !(v > 0 && v <= 5000); });
+    if (bad.length) { S.err = `Check the cost of ${nm(bad[0])}.`; return draw(); }
+    if (!Object.keys(l).length) { F.cost = {}; keep(); return X.back(); }
+    act("cost", "cost", { l }, () => { if (!D.own) return; Object.keys(l).forEach((id) => { if (l[id] == null) delete D.own.cost[id]; else D.own.cost[id] = l[id]; }); }, () => { S.page = S.hist.pop() || "home"; S.err = ""; });
+  },
   go(p, k, tab) { if (p !== S.page) S.hist.push(S.page); S.page = p; if (k) S.k = k; if (p === "came") { const s = openSends(S.k)[0] || own(S.k); S.sid = s ? s.id : ""; } if (tab) S.tab = tab; S.sheet = null; S.open = null; S.err = ""; S.tried = false; S.sure = ""; draw(1); },
   home() { S.page = "home"; S.hist = []; S.sheet = null; S.open = null; S.err = ""; S.tried = false; draw(1); },
   back() { if (S.sheet) { S.sheet = null; return draw(); } S.page = S.hist.pop() || "home"; S.open = null; S.err = ""; S.tried = false; draw(1); },
   close() { S.sheet = null; draw(); }, kit(k) { S.k = k; S.open = null; draw(1); }, filt(a) { S.tab = a; S.open = null; draw(); }, skip() { S.skip = !S.skip; draw(); }, pack() { S.pack = true; draw(); },
   tongue() { LANG = LANG === "en" ? "hi" : "en"; try { localStorage.setItem("eleven-app-lang", LANG); } catch (e) { /* private mode */ } draw(); },
-  wk(i) { S.wk = +i; S.more = ""; draw(1); }, rk(k) { S.rk = k; S.more = ""; draw(); }, more(x) { S.more = S.more === x ? "" : x; draw(); },
+  wk(i) { S.wk = +i; S.more = ""; draw(1); }, tp(i) { S.tp = +i; S.more = ""; draw(1); }, rk(k) { S.rk = k; S.more = ""; draw(); }, more(x) { S.more = S.more === x ? "" : x; draw(); },
   pdf() {
     const d = pdfData(), P_ = window.ELEVEN_PDF, url = location.origin + location.pathname.replace(/app\/[^/]*$/, "") + "pdf/#" + P_.pack(d);
     const browser = () => { try { tg.openLink(url, /^android/.test(tg.platform) ? { try_browser: "chrome" } : {}); } catch (e) { window.open(url, "_blank"); } };
@@ -390,6 +433,7 @@ const latin = (s) => String(s).replace(/[०-९]/g, (d) => String("०१२३
 root.addEventListener("input", (e) => {
   const i = e.target;
   if (i.id === "find") { S.q = i.value; const p = i.selectionStart; draw(); const f = document.getElementById("find"); f.focus(); try { f.setSelectionRange(p, p); } catch (x) { /* a phone without it */ } return; }
+  if (i.dataset.c) { const s = latin(i.value), v = Number(s); if (s !== "" && isNaN(v)) return; F.cost[i.dataset.c] = s === "" ? null : Math.round(v * 100) / 100; S.err = ""; keep(); footer(); return; }
   if (i.dataset.n) { const [a, id] = i.dataset.n.split("|"), s = latin(i.value), v = Number(s); if (s !== "" && (isNaN(v) || v < 0 || v > 999)) return; SET[a](id, s === "" ? null : a === "snd" ? Math.round(v) : clamp(v, id)); S.err = ""; S.sure = ""; keep(); footer(); }
 });
 root.addEventListener("change", (e) => { const i = e.target; if (i.dataset.d) { const v = i.dataset.d.split("|"); if (i.value) X[v[0]](v[1], i.value); } else if (i.dataset.n) setTimeout(() => { if (quiet()) draw(); }, 350); });   // not at once: a press on + right after typing must still land
@@ -400,16 +444,16 @@ function lang() { try { return localStorage.getItem("eleven-app-lang") === "en" 
 function index() { IT = {}; D.items.concat(D.more || []).forEach(([id, name, g, u, l]) => { IT[id] = { id, n: name, g, u, l }; }); }
 function stop(en, hi) { root.innerHTML = `<div class="center"><p><b>${esc(en)}</b></p><p>${esc(hi)}</p></div>`; }
 function mark(uid) { return crypto.subtle.digest("SHA-256", new TextEncoder().encode("eleven-stock:" + uid)).then((h) => Array.prototype.map.call(new Uint8Array(h), (b) => ("0" + b.toString(16)).slice(-2)).join("").slice(0, 16)); }
-const PAGE = { send: "send", stock: "stock", count: "count", off: "off", came: "came", shelf: "shelf" };
+const PAGE = { send: "send", stock: "stock", count: "count", off: "off", came: "came", shelf: "shelf", waste: "waste" };
 function start(r) {
-  BASE = r.app || r.data; FOUNDER = !!r.founder; D = BASE; index(); bring();
+  BASE = r.app || r.data; BASE.own = r.own || null; FOUNDER = !!r.founder; D = BASE; index(); bring();
   try { (JSON.parse(localStorage.getItem(ONWAY) || "[]") || []).forEach((w) => { const d = BASE.done[w.id]; if (d && d[0]) wipe(w); else if (!d && Date.now() - w.at < 24e4) W.push(w); else if (d && d[1] && Date.now() - w.at < 18e5) setTimeout(() => say(d[2] && lang() === "hi" ? d[2] : d[1], 6000), 400); }); onway(); } catch (e) { /* a broken note is left */ }
   rebuild();
   const side = ["ELEVEN", "HSR", "BEL"].filter((s) => (D.who[s] || []).indexOf(ME) >= 0)[0];
   let role = side; if (FOUNDER) { try { role = localStorage.getItem("eleven-app-role") || side || "ELEVEN"; } catch (e) { role = side || "ELEVEN"; } }
   if (!role) return stop("Which team are you in? Tap your team on the bot's welcome message in the group, then open the app again.", "आप किस team में हैं? Group में bot के welcome message पर अपनी team दबाएँ, फिर app खोलें।");
   as(role); const want = PAGE[new URLSearchParams(location.search).get("p") || ((tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "").replace(/^app_?/, "")];
-  if (want && (eb() ? ["send", "stock"] : ["stock", "count", "off", "came", "shelf"]).indexOf(want) >= 0) { S.page = want; S.hist = ["home"]; if (want === "came") { const d = openSends(S.k)[0] || own(S.k); S.sid = d ? d.id : ""; } }
+  if (want && (eb() ? ["send", "stock", "waste"] : ["stock", "count", "off", "came", "shelf"]).indexOf(want) >= 0) { S.page = want; S.hist = ["home"]; if (want === "came") { const d = openSends(S.k)[0] || own(S.k); S.sid = d ? d.id : ""; } }
   draw(1); timer = setTimeout(look, waiting() ? 4000 : 60000);
 }
 if (!tg || !tg.initData) return stop("Open the app from the button in the Eleven group.", "App को Eleven group के button से खोलें।");
