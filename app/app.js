@@ -28,13 +28,13 @@ const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], WH = ["रवि",
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const t = (en, hi) => LANG === "hi" ? hi : en, eb = () => S.role === "ELEVEN", copy = (o) => JSON.parse(JSON.stringify(o));
-const round = (x) => Math.round(x * 100) / 100, sum = (a) => round(a.reduce((x, y) => x + y, 0)), nm = (id) => esc(IT[id] ? IT[id].n : id);
+const round = (x) => Math.round(x * 100) / 100, sum = (a) => round(a.reduce((x, y) => x + y, 0)), nm = (id) => { const x = IT[String(id).split("~")[0]]; return esc(x ? x.n : id); };
 const dt = (s) => new Date(s + "T12:00:00Z"), add = (s, n) => new Date(+dt(s) + n * 864e5).toISOString().slice(0, 10), gap = (a, b) => Math.round((dt(a) - dt(b)) / 864e5);
 const dn = (s) => { const d = dt(s), g = gap(s, D.today); return g > 60 || g < -60 ? `${d.getUTCDate()} ${MO[d.getUTCMonth()]} ${d.getUTCFullYear()}` : g > 6 || g < -6 ? `${d.getUTCDate()} ${MO[d.getUTCMonth()]}` : `${(LANG === "hi" ? WH : WD)[d.getUTCDay()]} ${d.getUTCDate()}`; };
 const full = (s) => { const d = dt(s); return `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MO[d.getUTCMonth()]}`; };
 const UN = { piece: ["piece", "pieces"], tub: ["tub", "tubs"], packet: ["packet", "packets"], roll: ["roll", "rolls"] }, unit = (id, q) => (UN[IT[id].u] || UN.piece)[q === 1 ? 0 : 1];
 const rs = (x) => "₹" + Number(x || 0).toLocaleString("en-IN"), sees = () => !!(D.report && D.report.weeks.length && (D.report.eb || FOUNDER)), wkNow = () => S.wk == null ? D.report.show || 0 : S.wk, wkName = (w) => w.now ? "This week" : "Last week";      // the week report, Friday to Thursday; `show`: the one that opens first
-const ids = (g) => D.items.filter((x) => x[2] === g).map((x) => x[0]), foods = () => [].concat(...FOOD.map(([g]) => ids(g))), half = (id) => IT[id].u === "tub";
+const ids = (g) => D.items.filter((x) => x[2] === g).map((x) => x[0]), foods = () => [].concat(...FOOD.map(([g]) => ids(g))), half = (id) => IT[String(id).split("~")[0]].u === "tub";
 
 // ---- what a kitchen has
 const row = (k, id) => D.stock[k].rows[id] || { n: 0, b: [] }, n = (k, id) => row(k, id).n;
@@ -145,10 +145,16 @@ const pdfBtn = () => D.list && pdfData().k.length ? `<button class="ln pdf" data
 
 // ---- what was thrown. more: more than we asked, or not asked at all; old: from before the daily list (each: the line, the pill, its colour)
 const WY = { asked: ["Sent as asked, did not sell", "not sold", ""], more: ["Sent more than we asked", "more than asked", "bdt"], dmg: ["Came damaged", "came damaged", "bdt"], other: ["Dropped or spoiled in our kitchen", "spoiled with us", ""], old: ["Old stock, from before our daily list", "old stock", ""] };
+const shelfOk = (v) => typeof v === "number" || v === "x" || (typeof v === "string" && !!v && v !== "k"), kept_ = () => { const id = D.shelf[S.k].id; return F.keep[id] || (F.keep[id] = {}); };
 const waste = () => D.wastage || [], qty = ([p, b]) => [p ? `${p} ${p === 1 ? "piece" : "pieces"}` : "", b ? `${b} ${b === 1 ? "tub" : "tubs"}` : ""].filter(Boolean).join(", ");
 function wasteLines(w, k) {                                        // one line an item, the most first, the tubs after the pieces
   const by = {}; (k === "ALL" ? KS : [k]).forEach((x) => w.k[x].l.forEach(([id, q, c]) => { if (!IT[id]) return; const y = by[id] || (by[id] = { id, q: 0, w: {} }); y.q = round(y.q + q); y.w[c] = round((y.w[c] || 0) + q); }));
   return Object.keys(by).map((id) => by[id]).sort((a, b) => half(a.id) - half(b.id) || b.q - a.q || (IT[a.id].n < IT[b.id].n ? -1 : 1));
+}
+function dayTable(w, k) {                                          // pieces, the newest day first
+  const by = {}, plus = (a, b) => a == null || b == null ? (a == null ? b : a) : round(a + b); (k === "ALL" ? KS : [k]).forEach((x) => (w.k[x].d || []).forEach(([d, c, s, g]) => { const y = by[d] || (by[d] = [null, null, null]); y[0] = plus(y[0], c); y[1] = plus(y[1], s); y[2] = plus(y[2], g); }));
+  const a = Object.keys(by).sort().reverse().filter((d) => by[d][0] || by[d][1] || by[d][2]), v = (x) => x == null ? "–" : x, few = S.more === "days" ? a : a.slice(0, 7); if (!a.length) return "";
+  return `<h3>Day by day, in pieces</h3><div class="cd dt4"><span></span><small>came</small><small>sold</small><small>thrown</small>${few.map((d) => `<span>${full(d)}</span><b>${v(by[d][0])}</b><b>${v(by[d][1])}</b><b class="${by[d][2] ? "bdt" : ""}">${v(by[d][2])}</b>`).join("")}</div>` + (a.length > 7 && S.more !== "days" ? `<button class="ln" data-a="more|days"><span>Show all ${a.length} days</span><span>⌄</span></button>` : "");
 }
 function wasteSum(L) {
   const s = { p: 0, t: 0, v: 0, why: {} }; L.forEach((x) => { const i = half(x.id) ? 1 : 0, c = D.own ? D.own.cost[x.id] : 0; if (i) s.t = round(s.t + x.q); else s.p = round(s.p + x.q); s.v += x.q * (c || 0); Object.keys(x.w).forEach((r) => { const y = s.why[r] || (s.why[r] = [0, 0, 0]); y[i] = round(y[i] + x.w[r]); y[2] += x.w[r] * (c || 0); }); });
@@ -213,6 +219,7 @@ const P = {
       `<div class="cd now"><div class="hx"><strong>${T_.p}</strong><div><b>${T_.p === 1 ? "piece" : "pieces"} thrown${T_.t ? `, and ${T_.t} ${T_.t === 1 ? "tub" : "tubs"} of filling` : ""}</b>${own_ && L.length ? `<small>${left.length ? "At least " : ""}${rs(Math.round(T_.v))} at your cost</small>` : ""}</div></div>` +
       (own_ && left.length ? `<div class="hr"></div><button class="kv pln" data-a="go|costs"><div><b>${left.length} ${left.length === 1 ? "item has" : "items have"} no cost yet</b><small>Add ${left.length === 1 ? "it" : "them"} and the total is complete</small></div><span class="pl wn">Add</span></button>` : "") + `</div>` +
       (why.length ? `<h3>Why</h3><div class="cd">${why.map((c) => `<div class="kv tr"><span>${WY[c][0]}${T_.why[c][2] ? `<small>${left.length ? "at least " : ""}${rs(Math.round(T_.why[c][2]))}</small>` : ""}</span><b class="${WY[c][2]}">${qty(T_.why[c])}</b></div>`).join("")}</div>` : "") +
+      dayTable(w, k) +
       (L.length ? `<h3>Item by item</h3><div class="ls">${L.map((x) => { const c = own_ ? D.own.cost[x.id] : null; return `<div class="it">${pic(x.id)}<div><span class="nm">${nm(x.id)}</span>${Object.keys(WY).filter((r) => x.w[r]).map((r) => `<span class="pl ${WY[r][2] === "bdt" ? "bd" : r === "asked" ? "wn" : ""}">${x.w[r]} ${WY[r][1]}</span>`).join("")}</div><div class="qn">${x.q}${half(x.id) ? `<small>${unit(x.id, x.q)}</small>` : ""}${own_ ? `<small>${c == null ? "no cost" : rs(Math.round(x.q * c))}</small>` : ""}</div></div>`; }).join("")}</div>` : "") +
       (no.length ? `<p class="ex" style="margin:10px 2px 0">Not written down, so not in these numbers: ${no.join("; ")}.</p>` : "") +
       (own_ ? `<button class="ln" data-a="go|costs"><span>Your cost of each item</span><span>›</span></button>` : "") +
@@ -264,9 +271,14 @@ const P = {
     return `<p class="ex" style="margin:0 2px 8px">${KN[d.k]}, ${full(d.day)}: these numbers are not the same. How many did you really send?</p><div class="ls">${d.lines.map(([id, m, c]) => { const v = a[id], o = !!a["~" + id], b = (x, l) => `<button data-a="dfq|${id}|${x}" aria-pressed="${!o && v === x}">${l}</button>`;
       return `<div class="it ${S.tried && v == null ? "ask" : ""}">${pic(id)}<div><span class="nm">${nm(id)}</span><span class="why">${m ? `${d.quick ? "On the list" : "You marked"}: ${many(m, id)}` : d.quick ? "Not on the list" : "You did not mark it"}. ${KN[d.k]} got: ${c ? many(c, id) : "none"}</span></div>${o ? step("dfn", id, v) : ""}<div class="tb full n3" style="margin:2px 0 0">${b(m, m ? `Sent ${m}` : "Sent none")}${b(c, c ? `Sent ${c}` : "Sent none")}<button data-a="dfo|${id}" aria-pressed="${o}">Other</button></div></div>`; }).join("")}</div>`;
   },
+  // the number is the kitchen's own: ours is not shown and nothing is filled in (27 Dec 2026: in 49 lines nobody had ever changed ours, the page did not let them)
   shelf() {
     const w = D.shelf[S.k]; if (!w) return `<div class="cd">${t("Nothing to take off.", "हटाने को कुछ नहीं।")}</div>`;
-    const a = F.keep[w.id] || {}; return `<p class="ex" style="margin:0 2px 8px">${t("Look at the date on each box.", "हर box पर तारीख देखें।")}</p><div class="ls">${w.lines.map(([id, kind, q, ub]) => { const key = id + "~" + kind, v = a[key]; return `<div class="it ${S.tried && (!v || v === "k") ? "ask" : ""}">${pic(id)}<div><span class="nm">${nm(id)}</span><span class="why">${kind === "opened" ? t("opened tub, 5 days over", "खुला tub, 5 दिन पूरे") : kind === "check" ? t("may be past, about", "शायद पुराना, लगभग") + " " + (ub ? dn(ub) : "?") : `<u>${t("past its day", "तारीख निकल गई")}${ub ? ", " + dn(ub) : ""}</u>`}</span></div><div class="qn">${q}${half(id) ? `<small>${unit(id, q)}</small>` : ""}</div><div class="tb full" style="margin:2px 0 0"><button data-a="shf|${key}|x" aria-pressed="${v === "x"}">${t("Thrown", "फेंक दिया")}</button><button data-a="shf|${key}|k" aria-pressed="${!!v && v !== "x"}">${t("Still good", "अच्छा है")}</button></div>${v && v !== "x" ? days("shf", key, v === "k" ? "" : v) : ""}</div>`; }).join("")}</div>`;
+    const a = F.keep[w.id] || {}, plus = Object.keys(a).filter((x) => x[0] === "+" && IT[x.slice(1)]);
+    return `<p class="ex" style="margin:0 2px 8px">${t("Look at the date on each box. Count what you throw and write that number. None there? Write 0.", "हर box की तारीख देखें। जितना फेंका उतना गिनकर लिखें। कुछ नहीं था तो 0 लिखें।")}</p><div class="ls">${w.lines.map(([id, kind, , ub]) => { const key = id + "~" + kind, v = a[key], good = typeof v === "string" && v !== "x";
+      return `<div class="it sp ${S.tried && !shelfOk(v) ? "ask" : ""}">${pic(id)}<span class="nm">${nm(id)}</span><div><span class="why">${kind === "opened" ? t("opened tub, 5 days over", "खुला tub, 5 दिन पूरे") : kind === "check" ? t("may be past, about", "शायद पुराना, लगभग") + " " + (ub ? dn(ub) : "?") : `<u>${t("past its day", "तारीख निकल गई")}${ub ? ", " + dn(ub) : ""}</u>`}</span></div>${good ? "" : step("thr", key, typeof v === "number" ? v : null, half(id) ? t("tubs thrown", "tub फेंके") : t("thrown", "फेंके"))}<div class="full" style="margin-top:4px"><button class="pl ${good ? "ok" : ""}" data-a="shf|${key}|${good ? "" : "k"}">${good ? t("✓ Still good. Change", "✓ अच्छा है। बदलें") : t("Still good? Tap here", "अभी अच्छा है? यहाँ दबाएँ")}</button></div>${good ? days("shf", key, v === "k" ? "" : v) : ""}</div>`; }).join("")}</div>` +
+      `<h3>${t("Threw something else?", "और कुछ फेंका?")}</h3>` + (plus.length ? `<div class="ls">${plus.map((x) => { const id = x.slice(1), [q, why] = a[x]; return `<div class="it sp ${S.tried && !(q > 0 && why) ? "ask" : ""}">${pic(id)}<span class="nm">${nm(id)}</span><div><button class="pl" data-a="plusOff|${id}">${t("Take out", "हटाएँ")}</button></div>${step("plus", id, q, half(id) ? t("tubs", "tub") : "")}<div class="tb n3 full" style="margin:4px 0 0">${[["dropped", "Dropped", "गिर गया"], ["smell", "Spoiled", "खराब था"], ["complaint", "Complaint", "शिकायत"]].map(([c, en, hi]) => `<button data-a="plusWhy|${id}|${c}" aria-pressed="${why === c}">${t(en, hi)}</button>`).join("")}</div></div>`; }).join("")}</div>` : "") +
+      `<select class="sr" data-d="addPlus" aria-label="${t("Add an item", "Item जोड़ें")}" style="margin-top:8px"><option value="">${t("+ Dropped, spoiled or sent back", "+ गिरा, खराब हुआ या वापस आया")}</option>${foods().filter((id) => !a["+" + id]).map((id) => `<option value="${id}">${nm(id)}</option>`).join("")}</select>`;
   }
 };
 function ebHome() {
@@ -306,6 +318,7 @@ const FOOT = {
   send() {
     const L = D.list, k = S.k; if (!L || sentTo(k).length) return ""; if (busy("sent", L.id + k)) return `<p>Saving…</p>`;
     if (!isToday()) return `<p>Nothing to fill now. On ${full(L.day)}, tap Sent when it leaves.</p>`;
+    if (S.sure === "sent" + k) return `<p>Has the auto really left EB? ${KN[k]} is told now and waits for its call.</p>${btn("sent", "Yes, it has left", "", waiting())}${btn("notYet", "Not yet", "gh")}`;
     const e = lines(k).filter((x) => x.q !== x.asked).length; return btn("sent", `Sent to ${KN[k]} now${e ? `, ${e} changed` : ""}`, "", waiting());
   },
   count() { if (busy("count", S.k)) return ""; const a = foods().concat(packs() ? ids("packaging") : []), c = cnt(S.k), f = a.filter((i) => c[i] != null).length; return `<p class="${S.err ? "bad" : ""}">${S.err || `${f} ${t("of", "/")} ${a.length} ${t("filled", "भरे")}`}</p>${btn("saveCount", t("Save count", "Count save करें"), "", waiting())}`; },
@@ -313,7 +326,7 @@ const FOOT = {
     if (isOwn(s)) { const c = Object.keys(g).filter((id) => IT[id] && g[id][0] > 0).length; return btn("saveCame", t(`Save, ${c} ${c === 1 ? "item" : "items"} came`, `Save करें, ${c} item आए`), "", waiting() || !c) + (s.late ? "" : btn("late", t("Not come yet", "अभी नहीं आया"), "gh", waiting())); }
     const x = Object.keys(g).filter((id) => IT[id] && g[id][0] > 0 && !s.lines.some((l) => l[0] === id)).length, d = x + s.lines.filter(([id, q]) => g[id][0] !== q || g[id][1]).length; return btn("saveCame", d ? t(`Save, ${d} different`, `Save करें, ${d} अलग`) : t("All came", "सब आ गया"), "", waiting()) + (s.late || d ? "" : btn("late", t("Not come yet", "अभी नहीं आया"), "gh", waiting())); },
   diff() { const d = dcur(); if (!d) return ""; const a = dif(d), f = d.lines.filter((l) => a[l[0]] != null).length; return `<p class="${S.err ? "bad" : ""}">${S.err || `${f} of ${d.lines.length} answered`}</p>${btn("saveDiff", "Save", "", waiting())}`; },
-  shelf() { const w = D.shelf[S.k]; if (!w) return ""; const a = F.keep[w.id] || {}, f = w.lines.filter((l) => a[l[0] + "~" + l[1]] && a[l[0] + "~" + l[1]] !== "k").length; return `<p class="${S.err ? "bad" : ""}">${S.err || `${f} ${t("of", "/")} ${w.lines.length} ${t("checked", "देखे")}`}</p>${btn("saveShelf", t("Save", "Save करें"), "", waiting())}`; }
+  shelf() { const w = D.shelf[S.k]; if (!w) return ""; const a = F.keep[w.id] || {}, f = w.lines.filter((l) => shelfOk(a[l[0] + "~" + l[1]])).length; return `<p class="${S.err ? "bad" : ""}">${S.err || `${f} ${t("of", "/")} ${w.lines.length} ${t("checked", "देखे")}`}</p>${btn("saveShelf", t("Save", "Save करें"), "", waiting())}`; }
 };
 
 function sheet() {
@@ -344,14 +357,15 @@ function draw(top) {
 const footer = () => { const f = root.querySelector(".ft"); if (f) f.innerHTML = FOOT[S.page](); };
 
 // ---- taps
-const clamp = (v, id) => { const s = half(id) ? 0.5 : 1; return Math.min(999, Math.max(0, Math.round(v / s) * s)); };
+const clamp = (v, id, by) => { const s = half(id) ? by || 0.5 : 1; return Math.min(999, Math.max(0, Math.round(v / s) * s)); };
 const SET = { cnt: (id, v) => { if (v == null) delete cnt(S.k)[id]; else cnt(S.k)[id] = v; }, snd: (id, v) => { const key = D.list.id + "|" + S.k, c = F.send[key] || (F.send[key] = {}); c[id] = Object.assign({}, c[id], { q: v == null ? 0 : Math.round(v) }); },
   got: (id, v) => { const g = got(cur()), q = asked(id), [q0, d] = g[id], all = d > 0 && round(q0 + d) >= q, rest = Math.max(0, round(q - (v || 0))); g[id] = [v || 0, all ? rest : Math.min(d, rest)]; },      // all the rest came damaged: still all of it
-  dm: (id, v) => { const g = got(cur()); g[id][1] = Math.min(v || 0, Math.max(0, round(asked(id) - g[id][0]))); }, dfn: (id, v) => { dif(dcur())[id] = v; } };
+  dm: (id, v) => { const g = got(cur()); g[id][1] = Math.min(v || 0, Math.max(0, round(asked(id) - g[id][0]))); }, dfn: (id, v) => { dif(dcur())[id] = v; }, thr: (id, v) => { if (v == null) delete kept_()[id]; else kept_()[id] = v; }, plus: (id, v) => { kept_()["+" + id][0] = v; } };
 const asked = (id) => { const ln = cur().lines.filter((l) => l[0] === id)[0]; return ln ? ln[1] : 0; };
-const GET = { cnt: (id) => cnt(S.k)[id], snd: (id) => lines(S.k).filter((x) => x.id === id)[0].q, got: (id) => got(cur())[id][0], dm: (id) => got(cur())[id][1], dfn: (id) => dif(dcur())[id] };
-function bump(a, id, d) { const v = GET[a](id), s = a !== "snd" && half(id) ? 0.5 : 1; SET[a](id, v == null ? (+d > 0 ? s : 0) : clamp(v + d * s, id)); S.err = ""; S.sure = ""; keep(); draw(); }
+const GET = { cnt: (id) => cnt(S.k)[id], snd: (id) => lines(S.k).filter((x) => x.id === id)[0].q, got: (id) => got(cur())[id][0], dm: (id) => got(cur())[id][1], dfn: (id) => dif(dcur())[id], thr: (id) => { const v = kept_()[id]; return typeof v === "number" ? v : null; }, plus: (id) => kept_()["+" + id][0] };
+function bump(a, id, d) { const v = GET[a](id), q = a === "thr" || a === "plus" ? 0.25 : 0.5, s = a !== "snd" && half(id) ? q : 1; SET[a](id, v == null ? (+d > 0 ? s : 0) : clamp(v + d * s, id, q)); S.err = ""; S.sure = ""; keep(); draw(); }
 const X = {
+  thr: (id, d) => bump("thr", id, d), plus: (id, d) => bump("plus", id, d), addPlus(_, id) { if (!id || !IT[id]) return; kept_()["+" + id] = [1, ""]; S.err = ""; keep(); draw(); }, plusOff(id) { delete kept_()["+" + id]; S.err = ""; keep(); draw(); }, plusWhy(id, w) { kept_()["+" + id][1] = w; S.err = ""; keep(); draw(); },
   cnt: (id, d) => bump("cnt", id, d), snd: (id, d) => bump("snd", id, d), got: (id, d) => bump("got", id, d), dm: (id, d) => bump("dm", id, d), dfn: (id, d) => bump("dfn", id, d),
   goDiff(id) { S.sid = id; X.go("diff"); }, dfq(id, x) { const a = dif(dcur()); a[id] = +x; delete a["~" + id]; S.err = ""; keep(); draw(); }, dfo(id) { const a = dif(dcur()); a["~" + id] = 1; a[id] = null; keep(); draw(); },
   saveDiff() {
@@ -388,14 +402,16 @@ const X = {
   addGot(_, id) { if (!id || !IT[id]) return; const g = got(cur()); if (!g[id]) g[id] = [1, 0]; keep(); draw(); },
   sub(id, d) { const key = D.list.id + "|" + S.k, c = F.send[key] || (F.send[key] = {}); c[id] = Object.assign({}, c[id], { ub: d }); S.open = null; keep(); draw(); },
   dmg(id, y) { const s = cur(), g = got(s), q = s.lines.filter((l) => l[0] === id)[0][1]; g[id][1] = +y ? round(q - g[id][0]) : 0; keep(); draw(); },
-  shf(key, v) { const id = D.shelf[S.k].id; (F.keep[id] || (F.keep[id] = {}))[key] = v; S.err = ""; keep(); draw(); },
+  shf(key, v) { if (v) kept_()[key] = v; else delete kept_()[key]; S.err = ""; keep(); draw(); },
   flip(id) { const x = off(S.k, id); if (x && x.s === "was") return say(t("It was off before. Check it in the Petpooja app.", "यह पहले से बंद था। Petpooja app में देखें।")); S.sheet = { k: isOff(S.k, id) ? "on" : "off", ids: [id] }; draw(); },
   sent() {
     const l = {}, k = S.k, day = D.today, hm = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
     if (sentTo(k).length) return; l[k] = {}; lines(k).filter((x) => x.q > 0).forEach((x) => { l[k][x.id] = [x.q, x.ub]; });
     if (!Object.keys(l[k]).length) return say("Nothing to send: every number is 0.");
+    if (S.sure !== "sent" + k) { S.sure = "sent" + k; return draw(); }
     act("sent", D.list.id + k, { l }, () => { if (!D.sends.some((s) => s.k === k && s.day === day)) D.sends.push({ id: "new-" + k, k, day, at: hm, status: "sent", lines: Object.keys(l[k]).map((i) => [i, l[k][i][0], l[k][i][1]]), late: false, got_at: null, got: {} }); }, X.home0);
   },
+  notYet() { S.sure = ""; draw(); },
   home0() { S.page = "home"; S.hist = []; S.sheet = null; S.open = null; S.err = ""; S.tried = false; S.sure = ""; },
   saveCame() {
     const s0 = cur(), k = S.k, g = copy(got(s0)), l = {}, x = {}; s0.lines.forEach(([id, q]) => { if (isOwn(s0) || g[id][0] !== q || g[id][1]) l[id] = g[id]; });
@@ -418,10 +434,10 @@ const X = {
     }, () => { X.home0(); S.pack = false; const z = foods().filter((i) => !n(k, i) && !isOff(k, i) && D.sw[k][i] && !(off(k, i) && off(k, i).s === "on")); if (z.length && !D.auto) S.sheet = { k: "zero", ids: z }; });      // D.auto: the bot switches off what was counted as finished
   },
   saveShelf() {
-    const k = S.k, w0 = D.shelf[k], a = copy(F.keep[w0.id] || {}), miss = w0.lines.filter((x) => !a[x[0] + "~" + x[1]] || a[x[0] + "~" + x[1]] === "k");
-    if (miss.length) { S.tried = true; S.err = t(`${miss.length} still to answer. "Still good" needs its day.`, `${miss.length} बाकी। "अच्छा है" की तारीख भी चुनें।`); draw(); const e = root.querySelector(".it.ask"); if (e) e.scrollIntoView({ block: "center" }); return; }
-    const l = w0.lines.map(([i, kind]) => { const v = a[i + "~" + kind]; return v === "x" ? { i, k: kind } : { i, k: kind, ub: v }; });
-    act("shelf", w0.id, { k, wid: w0.id, l }, () => { const w = D.shelf[k]; if (!w || w.id !== w0.id) return; w.lines.forEach(([i, kind, q]) => { const v = a[i + "~" + kind], x = row(k, i); let left = q; x.b = x.b.filter((b) => { if (b[0] && b[0] < D.today && !b[2] && left > 0) { left = round(left - b[1]); return false; } return true; }); if (v !== "x") x.b.push([v, q, 1]); x.n = sum(x.b.map((b) => b[1])); }); delete D.shelf[k]; }, X.home0);
+    const k = S.k, w0 = D.shelf[k], a = copy(F.keep[w0.id] || {}), miss = w0.lines.filter((x) => !shelfOk(a[x[0] + "~" + x[1]])), plus = Object.keys(a).filter((x) => x[0] === "+"), bad = plus.filter((x) => !(a[x][0] > 0 && a[x][1]));
+    if (miss.length || bad.length) { S.tried = true; S.err = miss.length ? t(`${miss.length} still to write. None thrown? Write 0.`, `${miss.length} बाकी। कुछ नहीं फेंका तो 0 लिखें।`) : t(`${nm(bad[0].slice(1))}: how many, and why?`, `${nm(bad[0].slice(1))}: कितने, और क्यों?`); draw(); const e = root.querySelector(".it.ask"); if (e) e.scrollIntoView({ block: "center" }); return; }
+    const l = w0.lines.map(([i, kind]) => { const v = a[i + "~" + kind]; return typeof v === "number" ? { i, k: kind, n: v } : v === "x" ? { i, k: kind } : { i, k: kind, ub: v }; }), x = plus.map((y) => ({ i: y.slice(1), n: a[y][0], w: a[y][1] }));
+    act("shelf", w0.id, { k, wid: w0.id, l, x }, () => { const w = D.shelf[k]; if (!w || w.id !== w0.id) return; w.lines.forEach(([i, kind, q]) => { const v = a[i + "~" + kind], x = row(k, i); let left = q; x.b = x.b.filter((b) => { if (b[0] && b[0] < D.today && !b[2] && left > 0) { left = round(left - b[1]); return false; } return true; }); if (typeof v === "string" && v !== "x") x.b.push([v, q, 1]); x.n = sum(x.b.map((b) => b[1])); }); delete D.shelf[k]; }, X.home0);
   },
   setd(id, d) { const k = S.k, q = sum(row(k, id).b.filter((b) => !b[2]).map((b) => b[1])); act("date", k + "|" + id, { k, i: id, q, ub: d }, () => { const x = row(k, id); x.b = x.b.filter((b) => b[2]).concat([[d, q, 1]]).sort((a, b) => (a[0] || "9") < (b[0] || "9") ? -1 : 1); }, () => { S.open = null; }); },
   off() { const k = S.k, l = S.sheet.ids; const open = D.follow ? [] : boxes(k, l); act("off", k, { k, i: l }, (w) => l.forEach((i) => { D.off[k][i] = w.ok && Date.now() - w.at > 5000 ? { s: "off", open } : { s: "wait" }; }), () => { S.sheet = null; }); play(); },
@@ -434,7 +450,7 @@ root.addEventListener("input", (e) => {
   const i = e.target;
   if (i.id === "find") { S.q = i.value; const p = i.selectionStart; draw(); const f = document.getElementById("find"); f.focus(); try { f.setSelectionRange(p, p); } catch (x) { /* a phone without it */ } return; }
   if (i.dataset.c) { const s = latin(i.value), v = Number(s); if (s !== "" && isNaN(v)) return; F.cost[i.dataset.c] = s === "" ? null : Math.round(v * 100) / 100; S.err = ""; keep(); footer(); return; }
-  if (i.dataset.n) { const [a, id] = i.dataset.n.split("|"), s = latin(i.value), v = Number(s); if (s !== "" && (isNaN(v) || v < 0 || v > 999)) return; SET[a](id, s === "" ? null : a === "snd" ? Math.round(v) : clamp(v, id)); S.err = ""; S.sure = ""; keep(); footer(); }
+  if (i.dataset.n) { const [a, id] = i.dataset.n.split("|"), s = latin(i.value), v = Number(s); if (s !== "" && (isNaN(v) || v < 0 || v > 999)) return; SET[a](id, s === "" ? null : a === "snd" ? Math.round(v) : clamp(v, id, a === "thr" || a === "plus" ? 0.25 : 0)); S.err = ""; S.sure = ""; keep(); footer(); }
 });
 root.addEventListener("change", (e) => { const i = e.target; if (i.dataset.d) { const v = i.dataset.d.split("|"); if (i.value) X[v[0]](v[1], i.value); } else if (i.dataset.n) setTimeout(() => { if (quiet()) draw(); }, 350); });   // not at once: a press on + right after typing must still land
 
