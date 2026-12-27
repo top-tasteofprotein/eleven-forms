@@ -13,14 +13,14 @@ const S = { wk: null, tp: 0, rk: "ALL", more: "", role: "", page: "home", k: "HS
 // played on top, in order: a tap that fails is taken out and only its own change goes. `ref`: what it belongs to (a kitchen, a
 // list, a delivery, a card). In test the bot changes nothing, so a tap that went through stays on top (ok).
 const W = [];
-const F = { cnt: {}, ub: {}, send: {}, got: {}, gsig: {}, keep: {}, dif: {}, cost: {} };       // what is being filled, kept on the phone at every touch, until the bot has it
+const F = { cnt: {}, ub: {}, send: {}, got: {}, gsig: {}, keep: {}, dif: {}, cost: {}, cc: {} };       // what is being filled, kept on the phone at every touch, until the bot has it
 const DRAFT = "eleven-app-draft", ONWAY = "eleven-app-wait", KEEP_MS = 20 * 36e5;
 
 const ICON = { home: "M3 11l9-8 9 8M5 9.5V20h5v-6h4v6h5V9.5", back: "M15 5l-7 7 7 7", stock: "M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8",
   send: "M2 6h12v10H2zM14 9h4l4 4v3h-8M6.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", power: "M12 3v8M6.5 6.5a8 8 0 1 0 11 0",
   count: "M9 6h11M9 12h11M9 18h11M3.5 6l1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2", bun: "M3 12c0-4.5 4-7 9-7s9 2.5 9 7c0 1-.6 1.6-1.5 1.6h-15C3.6 13.6 3 13 3 12zM4 14c.3 3 3 5 8 5s7.700-2 8-5M8 9.500h.1M12 8h.1M15.500 10h.1",
   tub: "M5 8h14l-1.500 12h-11zM4 5h16v3H4zM9 12h6", cake: "M4 20h16M5 20v-8h14v8M5 15c2 1.600 3.500-.6 5 .4s3 1 4.500 0S17.500 16 19 15M12 12V7M12 4v.5", bark: "M5 4h14v16H5zM5 9.300h14M5 14.600h14M12 4v16",
-  box: "M5 8h14l-1 13H6zM9 11V6a3 3 0 0 1 6 0v5", chart: "M4 20h16M7 20v-7M12 20V5M17 20v-10", share: "M12 15V3M7.500 7.500L12 3l4.500 4.500M5 12v7a1.500 1.500 0 0 0 1.500 1.500h11A1.500 1.500 0 0 0 19 19v-7" };
+  box: "M5 8h14l-1 13H6zM9 11V6a3 3 0 0 1 6 0v5", chart: "M4 20h16M7 20v-7M12 20V5M17 20v-10", chat: "M4 5h16v11H11l-5 4v-4H4zM8 9.500h8M8 12.500h5", share: "M12 15V3M7.500 7.500L12 3l4.500 4.500M5 12v7a1.500 1.500 0 0 0 1.500 1.500h11A1.500 1.500 0 0 0 19 19v-7" };
 const ico = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
 const GR = [["berliner", "Berliner and donut"], ["slice", "Slices"], ["bento", "Bento cakes"], ["600g", "600 g cakes"], ["other", "Brownies and barks"], ["filling", "Fillings, in tubs"], ["packaging", "Packaging"]];
 const FOOD = GR.slice(0, 6), GI = { berliner: "bun", filling: "tub", slice: "cake", bento: "cake", "600g": "cake", other: "bark", packaging: "box" };
@@ -81,7 +81,7 @@ const waiting = () => W.filter((w) => !w.ok).length, busy = (a, ref) => W.some((
 function rebuild() { D = copy(BASE); index(); W.forEach((w) => { try { if (w.apply) w.apply(w); } catch (e) { /* the bot's numbers changed under it */ } }); }
 function onway() { try { localStorage.setItem(ONWAY, JSON.stringify(W.filter((w) => !w.ok).map((w) => ({ id: w.id, a: w.a, ref: w.ref, at: w.at })))); } catch (e) { /* private mode */ } }
 function wipe(w) {                                                // the bot has it: only now what was filled goes from the phone
-  if (w.a === "count") { delete F.cnt[w.ref]; delete F.ub[w.ref]; } if (w.a === "came") { delete F.got[w.ref]; delete F.gsig[w.ref]; } if (w.a === "shelf") delete F.keep[w.ref]; if (w.a === "told") delete F.dif[w.ref]; if (w.a === "cost") F.cost = {};
+  if (w.a === "count") { delete F.cnt[w.ref]; delete F.ub[w.ref]; } if (w.a === "came") { delete F.got[w.ref]; delete F.gsig[w.ref]; } if (w.a === "shelf") delete F.keep[w.ref]; if (w.a === "told") delete F.dif[w.ref]; if (w.a === "cost") F.cost = {}; if (w.a === "cc") delete F.cc[w.ref];
   if (w.a === "sent") delete F.send[w.ref.slice(0, -3) + "|" + w.ref.slice(-3)]; keep();                // its ref: the list and the kitchen
 }
 function act(a, ref, body, apply, then) {
@@ -104,10 +104,10 @@ function look() {                                                  // ask for fr
   clearTimeout(timer);
   return post("/form", { init: tg.initData }).then((r) => {
     const fresh = r && r.ok && (r.app || r.data);
-    if (fresh && fresh.app) { BASE = fresh; BASE.own = r.own || null; settle(); rebuild(); if (quiet()) draw(); else bar(); }
-  }, () => { /* no internet: tried again below */ }).then(() => { clearTimeout(timer); timer = setTimeout(look, waiting() ? 6000 : 60000); });
+    if (fresh && fresh.app) { BASE = fresh; BASE.own = r.own || null; BASE.cc = r.cc || null; settle(); rebuild(); if (quiet()) draw(); else bar(); }
+  }, () => { /* no internet: tried again below */ }).then(() => { clearTimeout(timer); timer = setTimeout(look, waiting() || picWait() ? 6000 : 60000); });
 }
-const quiet = () => !document.activeElement || !root.contains(document.activeElement) || ["INPUT", "SELECT"].indexOf(document.activeElement.tagName) < 0;
+const quiet = () => !document.activeElement || !root.contains(document.activeElement) || ["INPUT", "SELECT", "TEXTAREA"].indexOf(document.activeElement.tagName) < 0;
 function buzz(k) { try { tg.HapticFeedback.notificationOccurred(k); } catch (e) { /* an older Telegram */ } }
 function say(m, ms) { S.toast = m; draw(); clearTimeout(toastT); toastT = setTimeout(() => { S.toast = ""; const e = root.querySelector(".ts"); if (e) e.remove(); }, ms || 2800); }
 
@@ -161,8 +161,50 @@ function wasteSum(L) {
   return s;
 }
 
+// ---- what customers complained about on Zomato and Swiggy (bot/complaints.py). D.cc.open stands only on the lead's and the founders' phones, D.cc.told in a kitchen
+const CW = { wrong: ["Wrong item given", "गलत item गया"], missing: ["Something was missing", "Item कम निकला"], quantity: ["Too little", "मात्रा कम"], spill: ["Spilt, broken or badly packed", "गिरा, टूटा या packing खराब"], quality: ["Taste or quality", "स्वाद या quality"], late: ["Late", "देर से पहुँचा"], other: ["Something else", "कुछ और"] };
+const CB = { kitchen: ["Our kitchen", "हमारी kitchen की"], eb: ["EB, it came like this", "EB की, ऐसा ही आया"], none: ["Nobody's", "किसी की नहीं"] };
+const ccs = () => D.cc && D.cc.open ? D.cc : null, ccBy = (id) => ccs() && D.cc.open.concat(D.cc.done).filter((c) => c.id === id)[0], ccF = (id) => F.cc[id] || (F.cc[id] = { w: "", n: "" }), cw = (c) => t(CW[c.why][0], CW[c.why][1]);
+const tm = (iso, day) => { const d = new Date(Date.parse(iso) + 198e5), p2 = (x) => ("0" + x).slice(-2); return `${d.getUTCDate()} ${MO[d.getUTCMonth()]}${day ? "" : `, ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`}`; };
+const picWait = () => { const c = S.pic && ccBy(S.pic.id); return !!c && !c.links && Date.now() - S.pic.at < 24e4; };
+const ccPer = (l) => KS.map((k) => [k, l.filter((c) => c.k === k).length]).filter((x) => x[1]).map(([k, x]) => `${KN[k]} ${x}`).join(", ");
+const ccMoney = (c) => !c.asked ? "" : c.until && Date.parse(c.until) > Date.now() ? `<span class="pl wn">${rs(Math.round(c.asked))} ${t("asked back, open till " + tm(c.until, 1), "वापस माँगे, " + tm(c.until, 1) + " तक")}</span>` : `<span class="pl">${rs(Math.round(c.asked))} ${t("asked back", "वापस माँगे")}</span>`;
+function ccCard(c, whole) {                                         // one complaint; `whole`: on its own page, with the photos and the hint
+  const head = `<small class="cch">${KN[c.k]}, ${esc(c.app)}${c.kind === "review" ? " review" : ""}, ${c.order_at ? t("ordered ", "order ") + tm(c.order_at) : tm(c.at, c.kind === "review")}</small>`;
+  const said = [c.said].concat(c.also || []).filter(Boolean).map((x) => `<q>${esc(x)}</q>`).join("");
+  const pills = (c.bad ? `<span class="pl bd">${t("Food safety", "Food safety")}</span>` : "") + (c.stars ? `<span class="pl">${c.stars} ★</span>` : "") + ccMoney(c) + (c.pics && !whole ? `<span class="pl">${c.pics} ${c.pics === 1 ? "photo" : "photos"}</span>` : "");
+  return `${head}<b class="ccw">${cw(c)}</b>${c.items.length ? `<span class="cci">${esc(c.items.join(", "))}</span>` : ""}${said}${pills ? `<div>${pills}</div>` : ""}`;
+}
+const ccAns = (c) => `<div class="cca"><small>${esc(c.a.by.split(" ")[0])}, ${tm(c.a.at)}: ${t(CB[c.a.w][0], CB[c.a.w][1])}${c.a.w === "kitchen" ? c.seen ? t(`, read by ${esc(c.seen.split(" ")[0])}`, `, ${esc(c.seen.split(" ")[0])} ने पढ़ा`) : t(", not read yet", ", अभी नहीं पढ़ा") : ""}</small>${esc(c.a.n)}</div>`;
+function ccHome() {
+  const C = ccs(); if (!C) return ""; const x = C.open.length + (C.more || 0), bad = C.open.some((c) => c.bad);
+  return `<h3>${t("Customer complaints", "Customer complaints")}</h3>` + (x ? `<div class="cd kv now"><div><b>${bad ? "🚨 " : ""}${t(`${x} to answer`, `${x} का जवाब बाकी`)}</b><small>${ccPer(C.open)}</small></div>${btn("go|cc", t("Open", "खोलें"), "sm")}</div>` : `<button class="cd kv" data-a="go|cc"><span><b>${t("All answered", "सबका जवाब हो गया")}</b><small>${t(`${C.month.length} in the last 30 days`, `पिछले 30 दिन में ${C.month.length}`)}</small></span><span>›</span></button>`);
+}
+const ccTold = (k) => ((D.cc && D.cc.told) || []).filter(() => S.role === k).map((c) => `<div class="cd now"><small class="cch">${t("A customer complained, ", "Customer ने शिकायत की, ")}${tm(c.day, 1)}</small><b class="ccw">${cw(c)}</b>${c.items.length ? `<span class="cci">${esc(c.items.join(", "))}</span>` : ""}${c.said ? `<q>${esc(c.said)}</q>` : ""}<div class="cca"><small>${esc(c.by.split(" ")[0])}:</small>${esc(c.n)}</div><div class="gap"></div>${btn("ccSeen|" + esc(c.id), t("Understood", "समझ गए"), "", waiting())}</div>`).join("");
+
 // ---- pages
 const P = {
+  cc() {
+    const C = ccs(); if (!C) return `<div class="cd">${t("This page is not open for you.", "यह page आपके लिए नहीं खुला है।")}</div>`;
+    const apps = Object.keys(C.read), bad = apps.filter((a) => C.read[a][1]), rows = Object.keys(CW).map((w) => [w, ...KS.map((k) => C.month.filter((m) => m[1] === w && m[0] === k).length)]).filter((r) => r[1] + r[2]).sort((a, b) => b[1] + b[2] - a[1] - a[2]);
+    const by = Object.keys(CB).map((w) => [w, C.month.filter((m) => m[4] === w).length]).filter((x) => x[1]), money = C.month.reduce((a, m) => a + m[3], 0);
+    return (C["try"] ? `<div class="strip in">${t("Trying it out: only founders see this page, and nobody gets a message.", "Try: यह page सिर्फ़ founders को दिखता है।")}</div>` : "") +
+      bad.map((a) => `<div class="strip bad in">${a}: ${C.read[a][0] ? t("not read since ", "नहीं पढ़ा गया, आख़िरी बार ") + tm(C.read[a][0]) : t("not read yet", "अभी नहीं पढ़ा गया")}${t(". There may be more complaints.", "। और complaint हो सकती हैं।")}</div>`).join("") +
+      `<h3>${C.open.length ? t(`${C.open.length + (C.more || 0)} to answer`, `${C.open.length + (C.more || 0)} का जवाब बाकी`) : t("Nothing to answer", "कोई जवाब बाकी नहीं")}</h3>` +
+      C.open.map((c) => `<div class="cd ${c.bad ? "now" : ""}">${ccCard(c)}<div class="gap"></div>${busy("cc", c.id) ? `<small>${t("Saving…", "Save हो रहा है…")}</small>` : btn("ccOpen|" + esc(c.id), t("Answer", "जवाब दें"), "gh")}</div>`).join("") +
+      (rows.length ? `<h3>${t("Last 30 days", "पिछले 30 दिन")}</h3><div class="cd"><div class="dt4"><span></span><small>HSR</small><small>Bell.</small><small>${t("both", "दोनों")}</small>${rows.map(([w, a, b]) => `<span>${t(CW[w][0], CW[w][1])}</span><b>${a || "–"}</b><b>${b || "–"}</b><b class="bdt">${a + b}</b>`).join("")}</div>` +
+        (by.length || money ? `<div class="hr"></div>` : "") + by.map(([w, x]) => `<div class="kv tr"><span>${t(CB[w][0], CB[w][1])}</span><b>${x}</b></div>`).join("") + (money ? `<div class="kv tr"><span>${t("Customers asked back", "Customers ने वापस माँगे")}</span><b>${rs(Math.round(money))}</b></div>` : "") + `</div>` : "") +
+      (C.done.length ? `<h3>${t("Answered", "जवाब हो गया")}</h3>${C.done.map((c) => `<div class="cd">${ccCard(c)}${ccAns(c)}${busy("cc", c.id) ? "" : `<button class="pl" data-a="ccOpen|${esc(c.id)}">${t("Change", "बदलें")}</button>`}</div>`).join("")}` : "") +
+      `<p class="ex">${t("Read from ", "")}${apps.filter((a) => C.read[a][0]).map((a) => `${a} ${tm(C.read[a][0])}`).join(", ") || "–"}${t(". Three times a day.", " को पढ़ा गया। दिन में तीन बार।")}</p>`;
+  },
+  cc1() {
+    const c = ccBy(S.sid); if (!c) return `<div class="cd">${t("This one is not in the list any more.", "यह अब list में नहीं है।")}</div>`; const f = ccF(c.id), like = c.like && !c.a ? CB[c.like] : null;
+    const pics = c.links ? `<div class="ccp">${c.links.map((u, i) => `<button data-a="ccBig|${i}" aria-label="Photo ${i + 1}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join("")}</div>` : c.pics ? picWait() ? `<p class="ex">${t("Getting the photos. It takes 1 to 2 minutes, you can write meanwhile.", "Photo आ रही है। 1-2 मिनट, तब तक लिखें।")}</p>` : `<button class="ln" data-a="ccPic|${esc(c.id)}"><span>${t(`See ${c.pics === 1 ? "the photo" : `the ${c.pics} photos`}`, `${c.pics} photo देखें`)}</span><span>›</span></button>` : "";
+    return `<div class="cd">${ccCard(c, 1)}${pics}</div>` + (FOUNDER && c.until && Date.parse(c.until) > Date.now() ? `<p class="ex">To give or refuse the money, open the ${esc(c.app)} partner app. Nothing here does it.</p>` : "") +
+      `<h3>${t("Whose mistake was it?", "गलती किसकी थी?")}</h3><div class="ccb">${Object.keys(CB).map((w) => `<button data-a="ccWho|${w}" aria-pressed="${f.w === w}">${t(CB[w][0], CB[w][1])}</button>`).join("")}</div>${like && !f.w ? `<p class="ex">${t("It looks like: ", "लगता है: ")}${t(like[0], like[1])}</p>` : ""}` +
+      `<h3>${t("What happened, and what did you tell the team?", "क्या हुआ, और team को क्या बताया?")}</h3><textarea data-t="${esc(c.id)}" maxlength="300" rows="4" placeholder="${t("For example: two boxes were mixed up, now we read the label first.", "जैसे: दो box बदल गए, अब पहले label पढ़ेंगे।")}">${esc(f.n)}</textarea>` +
+      (f.w === "kitchen" ? `<p class="ex">${t(`${KN[c.k]} reads these words on its Home page.`, `${KN[c.k]} को ये शब्द Home page पर दिखेंगे।`)}</p>` : "");
+  },
   home() { return eb() ? ebHome() : kHome(); },
   send() {
     const L = D.list, k = S.k; if (!L) return `<div class="cd">${t("No list yet. It comes every night at 22:00.", "अभी list नहीं है। रोज़ रात 22:00 पर आती है।")}</div>`;
@@ -285,8 +327,8 @@ function ebHome() {
   const L = D.list, day = todaySends(), open = toSend(), cur = L && L.day === D.today;
   const st = (s) => s.own ? `<span class="pl ok">Came ${esc(s.got_at)}</span>` : busy("sent", (L ? L.id : "") + s.k) ? `<span class="pl wn">Sending…</span>` : s.status === "sent" ? `<span class="pl ${s.late ? "wn" : ""}">${s.late ? "Not come yet" : "On the way"}</span>` : s.status === "received" ? (Object.keys(s.got).length ? `<span class="pl wn">${other(s) ? `${other(s)} different` : "Boxes different"}</span>` : `<span class="pl ok">All came ${esc(s.got_at)}</span>`) : `<span class="pl">Not confirmed</span>`;
   const row = (k, right) => `<div class="kv"><div><b>${KN[k]}</b><small>${pieces(lines(k))}</small></div>${right}</div>`, hr = '<div class="hr"></div>';
-  let top = "";
-  if (diffs().length) top = `<h3>Please answer</h3>${diffs().map((d) => `<div class="cd kv now"><div><b>${KN[d.k]} got different numbers</b><small>${d.lines.length} ${d.lines.length === 1 ? "item" : "items"}, ${full(d.day)}</small></div>${btn("goDiff|" + d.id, "Open", "sm")}</div>`).join("")}`;
+  let top = ccHome();
+  if (diffs().length) top += `<h3>Please answer</h3>${diffs().map((d) => `<div class="cd kv now"><div><b>${KN[d.k]} got different numbers</b><small>${d.lines.length} ${d.lines.length === 1 ? "item" : "items"}, ${full(d.day)}</small></div>${btn("goDiff|" + d.id, "Open", "sm")}</div>`).join("")}`;
   if (open.length) top += `<h3>Has it left?</h3><div class="cd now">${open.map((k) => row(k, btn(`go|send|${k}`, "Fill and send", "sm"))).join(hr)}</div>`;
   if (day.length) top += `<h3>Sent today</h3><div class="cd">${day.map((s) => `<button class="kv pln" data-a="go|send|${s.k}"><div><b>${KN[s.k]}${s.own ? "" : `, ${esc(s.at)}`}</b><small>${pieces(sentLines(s))}</small></div>${st(s)}</button>`).join(hr)}</div>`;
   if (!L) top += `<h3>What we need</h3><div class="cd">No list yet. It comes every night at 22:00.</div>`;
@@ -306,7 +348,8 @@ function kHome() {
   const o0 = s ? null : own(k), dueIn = o0 && D.hm >= (D.reach[k] || "14:00");
   if (s) N.push([t("Has EB's stock come?", "EB का माल आया?"), s.typed ? t("Your list is filled in. Check and save.", "आपकी list भर दी है। देखकर save करें।") : pieces(sentLines(s)), "came"]);
   else if (o0 && (o0.typed || (dueIn && !o0.late))) N.push([t("What came from EB?", "EB से क्या आया?"), o0.typed ? t("Your list is filled in. Check and save.", "आपकी list भर दी है। देखकर save करें।") : t("Write it when it comes.", "माल आते ही लिखें।"), "came"]);
-  return (N.length ? `<h3>${t("Needs you now", "अभी करना है")}</h3>${N.map(([a, b, p]) => `<div class="cd kv now"><div><b>${a}</b><small>${b}</small></div>${btn("go|" + p, t("Open", "खोलें"), "sm")}</div>`).join("")}` : "") +
+  const told = ccTold(k);
+  return (N.length || told ? `<h3>${t("Needs you now", "अभी करना है")}</h3>${told}${N.map(([a, b, p]) => `<div class="cd kv now"><div><b>${a}</b><small>${b}</small></div>${btn("go|" + p, t("Open", "खोलें"), "sm")}</div>`).join("")}` : "") + ccHome() +
     `<h3>${t("Daily work", "रोज़ का काम")}</h3><div class="big"><button data-a="go|count"><i>${ico("count")}</i><b>${t("Count stock", "Stock गिनें")}</b><small>${busy("count", k) ? t("Saving…", "Save हो रहा है…") : c ? t("Half filled, go on", "आधा भरा है, पूरा करें") : today ? t("Done today", "आज हो गया") : countDue(k) ? t("Today by ", "आज ") + esc(D.count_by) + t("", " तक") : t("Once a week, on Sunday", "हफ़्ते में एक बार, रविवार को")}</small></button><button data-a="go|off"><i class="r">${ico("power")}</i><b>Item off / on</b><small>${o ? t(`${o} off now`, `अभी ${o} बंद`) : t("Nothing is off", "कुछ बंद नहीं")}</small></button></div>
     ${o0 && !N.some((x) => x[2] === "came") ? `<button class="ln" data-a="go|came"><span>${t("What came from EB?", "EB से क्या आया?")}</span><span>›</span></button>` : ""}<h3>${t("Stock now", "अभी का stock")}</h3><button class="cd" data-a="go|stock|${k}|in"><span class="tri">${tri(k)}</span></button>`;
 }
@@ -314,6 +357,7 @@ const odd = (id, v) => { if (v == null) return false; const now = n(S.k, id), ca
 
 // ---- what stands under a page instead of the menu
 const FOOT = {
+  cc1() { const c = ccBy(S.sid); if (!c) return ""; return (S.err ? `<p class="bad">${S.err}</p>` : "") + btn("ccSave", t("Save", "Save करें"), "", waiting()); },
   costs() { if (!D.own || busy("cost", "cost")) return ""; const c = Object.keys(F.cost).length; return `<p class="${S.err ? "bad" : ""}">${S.err || (c ? `${c} changed` : "Type a cost, then save")}</p>${btn("saveCost", "Save costs", "", waiting() || !c)}`; },
   send() {
     const L = D.list, k = S.k; if (!L || sentTo(k).length) return ""; if (busy("sent", L.id + k)) return `<p>Saving…</p>`;
@@ -338,15 +382,15 @@ function sheet() {
 }
 
 // ---- the frame
-const TITLE = { waste: ["Wastage", "Wastage"], costs: ["Your costs", "Your costs"], diff: ["What you sent", "What you sent"], report: ["Week report", "Week report"], home: ["Home", "Home"], send: ["To send", "To send"], stock: ["Stock", "Stock"], week: ["Last 7 days", "7 दिन"], count: ["Count stock", "Stock गिनें"], off: ["Item off / on", "Item off / on"], came: ["EB's stock", "EB का माल"], shelf: ["Off the shelf", "Shelf से हटाएँ"] };
+const TITLE = { cc: ["Complaints", "Complaints"], cc1: ["Complaint", "Complaint"], waste: ["Wastage", "Wastage"], costs: ["Your costs", "Your costs"], diff: ["What you sent", "What you sent"], report: ["Week report", "Week report"], home: ["Home", "Home"], send: ["To send", "To send"], stock: ["Stock", "Stock"], week: ["Last 7 days", "7 दिन"], count: ["Count stock", "Stock गिनें"], off: ["Item off / on", "Item off / on"], came: ["EB's stock", "EB का माल"], shelf: ["Off the shelf", "Shelf से हटाएँ"] };
 const strips = () => { const age = Date.now() - Date.parse(D.at), b = []; if (D.test) b.push(`<div class="strip">${t("Test: only founders see this. Nothing you tap is real.", "Test: यह सिर्फ़ founders को दिखता है। कुछ भी असली नहीं है।")}</div>`);
   if (age > 5 * 6e4) b.push(`<div class="strip bad">${t("Old numbers. The bot has been quiet since ", "पुराने number। Bot चुप है, आख़िरी बार: ")}${new Date(D.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" })}.</div>`);
   if (waiting()) b.push(`<div class="strip wait">${t("Saving. It can take a minute, you can go on.", "Save हो रहा है। 1 मिनट लग सकता है, आप आगे बढ़ें।")}</div>`); return b.join(""); };
 function bar() { const e = root.querySelector("#bar"); if (e) e.innerHTML = strips(); }
 function draw(top) {
   if (!D) return; const old = root.querySelector(".sc"), y = old && !top && old.dataset.p === S.page + S.k + S.tab ? old.scrollTop : 0, home = S.page === "home", foot = FOOT[S.page] ? FOOT[S.page]() : "";
-  const nb = (a, i, l) => `<button data-a="${a}">${ico(i)}${l}</button>`, who = eb() ? "EB Team" : `${KN[S.role]} Kitchen`, nav = eb() ? [["home", "home", "Home"], ["send", "send", "To send"], ["stock", "stock", "Stock"]].concat(sees() ? [["report", "chart", "Report"]] : []) : [["home", "home", "Home"], ["stock", "stock", "Stock"], ["off", "power", "Off / On"]];
-  const dot = (p) => p === "home" ? eb() && diffs().length > 0 : p === "send" ? toSend().length > 0 : p === "stock" && !eb() ? expiring(S.k).length > 0 : p === "off" && Object.keys(D.off[S.k]).some((i) => off(S.k, i).s === "fail");
+  const nb = (a, i, l) => `<button data-a="${a}">${ico(i)}${l}</button>`, who = S.page === "cc" || S.page === "cc1" ? "Zomato, Swiggy" : eb() ? "EB Team" : `${KN[S.role]} Kitchen`, nav = eb() ? [["home", "home", "Home"], ["send", "send", "To send"], ["stock", "stock", "Stock"]].concat(sees() ? [["report", "chart", "Report"]] : []) : [["home", "home", "Home"], ["stock", "stock", "Stock"], ["off", "power", "Off / On"]];
+  const dot = (p) => p === "home" ? (eb() && diffs().length > 0) || (!!ccs() && D.cc.open.length > 0) || (!eb() && !!ccTold(S.k)) : p === "send" ? toSend().length > 0 : p === "stock" && !eb() ? expiring(S.k).length > 0 : p === "off" && Object.keys(D.off[S.k]).some((i) => off(S.k, i).s === "fail");
   root.innerHTML = `<div class="hd">${home ? `<img src="../img/logo.png" alt="Eleven">` : nb("back", "back", t("Back", "वापस"))}<div class="t">${home ? "<small>Eleven Daily App</small>" : ""}<strong>${t(TITLE[S.page][0], TITLE[S.page][1])}</strong><em>${who}, ${S.page === "send" && D.list ? full(D.list.day) : full(D.today)}</em></div>${home ? (eb() ? "" : `<button class="lg" data-a="tongue">${LANG === "en" ? "हिंदी" : "English"}</button>`) : nb("home", "home", "Home")}</div>
     ${FOUNDER && home ? `<div class="view">${[["ELEVEN", "EB team"], ["HSR", "HSR"], ["BEL", "Bellandur"]].map(([r, l]) => `<button data-a="role|${r}" aria-pressed="${S.role === r}">${l}</button>`).join("")}</div>` : ""}<div id="bar">${strips()}</div>
     <div class="sc" data-p="${S.page + S.k + S.tab}">${P[S.page]()}</div>${foot ? `<div class="ft">${foot}</div>` : `<nav class="nv${nav.length === 4 ? " four" : ""}">${nav.map(([p, i, l]) => `<button data-a="${p === "home" ? "home" : "go|" + p + (p === "stock" ? "||in" : "")}" aria-selected="${S.page === p || (["week", "waste", "costs"].indexOf(S.page) >= 0 && p === (sees() ? "report" : "stock"))}">${ico(i)}${l}${dot(p) ? '<i class="dot"></i>' : ""}</button>`).join("")}</nav>`}
@@ -365,6 +409,14 @@ const asked = (id) => { const ln = cur().lines.filter((l) => l[0] === id)[0]; re
 const GET = { cnt: (id) => cnt(S.k)[id], snd: (id) => lines(S.k).filter((x) => x.id === id)[0].q, got: (id) => got(cur())[id][0], dm: (id) => got(cur())[id][1], dfn: (id) => dif(dcur())[id], thr: (id) => { const v = kept_()[id]; return typeof v === "number" ? v : null; }, plus: (id) => kept_()["+" + id][0] };
 function bump(a, id, d) { const v = GET[a](id), q = a === "thr" || a === "plus" ? 0.25 : 0.5, s = a !== "snd" && half(id) ? q : 1; SET[a](id, v == null ? (+d > 0 ? s : 0) : clamp(v + d * s, id, q)); S.err = ""; S.sure = ""; keep(); draw(); }
 const X = {
+  ccOpen(id) { const c = ccBy(id); if (!c) return; S.sid = id; if (c.a && !F.cc[id]) F.cc[id] = { w: c.a.w, n: c.a.n }; X.go("cc1"); }, ccWho(w) { ccF(S.sid).w = w; S.err = ""; keep(); draw(); },
+  ccBig(i) { const c = ccBy(S.sid), u = c && c.links && c.links[+i]; if (u) { try { tg.openLink(u); } catch (e) { window.open(u, "_blank"); } } },
+  ccPic(id) { act("ccpic", id, { i: id }, null, () => { S.pic = { id, at: Date.now() }; }); },
+  ccSeen(id) { act("ccseen", id, { i: id }, () => { if (D.cc && D.cc.told) D.cc.told = D.cc.told.filter((c) => c.id !== id); }); },
+  ccSave() {
+    const id = S.sid, f = copy(ccF(id)), n_ = f.n.trim(); if (!f.w || n_.length < 5) { S.err = !f.w ? t("Tap whose mistake it was.", "गलती किसकी थी, वह दबाएँ।") : t("Write in a few words what happened.", "कुछ शब्दों में लिखें क्या हुआ।"); return draw(); }
+    act("cc", id, { i: id, w: f.w, n: n_ }, () => { if (!ccs()) return; const c = ccBy(id); if (!c) return; c.a = { w: f.w, n: n_, by: (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.first_name) || "", at: new Date().toISOString() }; delete c.seen; D.cc.open = D.cc.open.filter((x) => x.id !== id); D.cc.done = [c].concat(D.cc.done.filter((x) => x.id !== id)); }, () => { S.page = S.hist.pop() || "home"; S.err = ""; });
+  },
   thr: (id, d) => bump("thr", id, d), plus: (id, d) => bump("plus", id, d), addPlus(_, id) { if (!id || !IT[id]) return; kept_()["+" + id] = [1, ""]; S.err = ""; keep(); draw(); }, plusOff(id) { delete kept_()["+" + id]; S.err = ""; keep(); draw(); }, plusWhy(id, w) { kept_()["+" + id][1] = w; S.err = ""; keep(); draw(); },
   cnt: (id, d) => bump("cnt", id, d), snd: (id, d) => bump("snd", id, d), got: (id, d) => bump("got", id, d), dm: (id, d) => bump("dm", id, d), dfn: (id, d) => bump("dfn", id, d),
   goDiff(id) { S.sid = id; X.go("diff"); }, dfq(id, x) { const a = dif(dcur()); a[id] = +x; delete a["~" + id]; S.err = ""; keep(); draw(); }, dfo(id) { const a = dif(dcur()); a["~" + id] = 1; a[id] = null; keep(); draw(); },
@@ -449,6 +501,7 @@ const latin = (s) => String(s).replace(/[०-९]/g, (d) => String("०१२३
 root.addEventListener("input", (e) => {
   const i = e.target;
   if (i.id === "find") { S.q = i.value; const p = i.selectionStart; draw(); const f = document.getElementById("find"); f.focus(); try { f.setSelectionRange(p, p); } catch (x) { /* a phone without it */ } return; }
+  if (i.dataset.t) { ccF(i.dataset.t).n = i.value; S.err = ""; keep(); footer(); return; }
   if (i.dataset.c) { const s = latin(i.value), v = Number(s); if (s !== "" && isNaN(v)) return; F.cost[i.dataset.c] = s === "" ? null : Math.round(v * 100) / 100; S.err = ""; keep(); footer(); return; }
   if (i.dataset.n) { const [a, id] = i.dataset.n.split("|"), s = latin(i.value), v = Number(s); if (s !== "" && (isNaN(v) || v < 0 || v > 999)) return; SET[a](id, s === "" ? null : a === "snd" ? Math.round(v) : clamp(v, id, a === "thr" || a === "plus" ? 0.25 : 0)); S.err = ""; S.sure = ""; keep(); footer(); }
 });
@@ -460,16 +513,16 @@ function lang() { try { return localStorage.getItem("eleven-app-lang") === "en" 
 function index() { IT = {}; D.items.concat(D.more || []).forEach(([id, name, g, u, l]) => { IT[id] = { id, n: name, g, u, l }; }); }
 function stop(en, hi) { root.innerHTML = `<div class="center"><p><b>${esc(en)}</b></p><p>${esc(hi)}</p></div>`; }
 function mark(uid) { return crypto.subtle.digest("SHA-256", new TextEncoder().encode("eleven-stock:" + uid)).then((h) => Array.prototype.map.call(new Uint8Array(h), (b) => ("0" + b.toString(16)).slice(-2)).join("").slice(0, 16)); }
-const PAGE = { send: "send", stock: "stock", count: "count", off: "off", came: "came", shelf: "shelf", waste: "waste" };
+const PAGE = { send: "send", stock: "stock", count: "count", off: "off", came: "came", shelf: "shelf", waste: "waste", cc: "cc" };
 function start(r) {
-  BASE = r.app || r.data; BASE.own = r.own || null; FOUNDER = !!r.founder; D = BASE; index(); bring();
+  BASE = r.app || r.data; BASE.own = r.own || null; BASE.cc = r.cc || null; FOUNDER = !!r.founder; D = BASE; index(); bring();
   try { (JSON.parse(localStorage.getItem(ONWAY) || "[]") || []).forEach((w) => { const d = BASE.done[w.id]; if (d && d[0]) wipe(w); else if (!d && Date.now() - w.at < 24e4) W.push(w); else if (d && d[1] && Date.now() - w.at < 18e5) setTimeout(() => say(d[2] && lang() === "hi" ? d[2] : d[1], 6000), 400); }); onway(); } catch (e) { /* a broken note is left */ }
   rebuild();
   const side = ["ELEVEN", "HSR", "BEL"].filter((s) => (D.who[s] || []).indexOf(ME) >= 0)[0];
   let role = side; if (FOUNDER) { try { role = localStorage.getItem("eleven-app-role") || side || "ELEVEN"; } catch (e) { role = side || "ELEVEN"; } }
   if (!role) return stop("Which team are you in? Tap your team on the bot's welcome message in the group, then open the app again.", "आप किस team में हैं? Group में bot के welcome message पर अपनी team दबाएँ, फिर app खोलें।");
   as(role); const want = PAGE[new URLSearchParams(location.search).get("p") || ((tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "").replace(/^app_?/, "")];
-  if (want && (eb() ? ["send", "stock", "waste"] : ["stock", "count", "off", "came", "shelf"]).indexOf(want) >= 0) { S.page = want; S.hist = ["home"]; if (want === "came") { const d = openSends(S.k)[0] || own(S.k); S.sid = d ? d.id : ""; } }
+  if (want === "cc" ? !!ccs() : want && (eb() ? ["send", "stock", "waste"] : ["stock", "count", "off", "came", "shelf"]).indexOf(want) >= 0) { S.page = want; S.hist = ["home"]; if (want === "came") { const d = openSends(S.k)[0] || own(S.k); S.sid = d ? d.id : ""; } }
   draw(1); timer = setTimeout(look, waiting() ? 4000 : 60000);
 }
 if (!tg || !tg.initData) return stop("Open the app from the button in the Eleven group.", "App को Eleven group के button से खोलें।");
