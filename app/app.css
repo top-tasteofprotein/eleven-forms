@@ -83,3 +83,7 @@ textarea { font: inherit; font-size: 16px; color: inherit; width: 100%; border: 
 .ccg { display: grid; grid-template-columns: repeat(5, 1fr); grid-gap: 7px; align-items: end; margin-top: 14px; position: relative; } .ccg div { text-align: center; min-width: 0; } .ccg b { display: block; font-size: 13px; font-variant-numeric: tabular-nums; } .ccg i { display: block; background: #c9473f; border-radius: 4px 4px 0 0; margin: 2px 0 4px; } .ccg i.nw { background: #e0a09b; } .ccg small { display: block; font-size: 12.5px; line-height: 1.35; color: var(--soft); white-space: nowrap; font-variant-numeric: tabular-nums; } .ccg u { position: absolute; left: 0; right: 0; border-top: 1.5px dashed #14181a; }
 @media (max-width: 350px) { .nv.five button { font-size: 11px; } }
 .hx > strong.z { color: var(--ink); }
+/* one day of wastage */
+.dst { display: flex; align-items: center; background: #fff; border-radius: 15px; padding: 5px; margin-bottom: 8px; } .dst div { flex: 1; text-align: center; min-width: 0; } .dst b { display: block; font-size: 17px; line-height: 1.2; } .dst small { color: var(--soft); font-size: 13.5px; }
+.dst button { width: 52px; height: 48px; border: 0; border-radius: 11px; background: var(--none); font-size: 25px; line-height: 1; flex: none; } .dst button:disabled { opacity: .3; cursor: default; }
+.tb.n4 { grid-template-columns: repeat(4, 1fr); } .tb.n4 button { font-size: 15px; padding: 6px 3px; } .tr small { display: block; color: var(--soft); font-size: 13.5px; }
