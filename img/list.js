@@ -1,11 +1,14 @@
 // Item photos for the forms: item id -> file in this folder (200 px JPEGs, from Eleven's physical menu,
-// 17 Dec 2026). An item with no photo shows an icon. Fillings, the empty shell and the 600 g cakes have none yet.
+// 17 Dec 2026; the New Year cakes from EB's own pictures, 29 Dec 2026). An item with no photo shows an icon. Fillings, the empty shell and the other 600 g cakes have none yet.
 window.EF_IMG = {
   "a-year-older-hotter": "a-year-older-hotter.jpg",
   "basque-cheesecake": "basque-cheesecake.jpg",
   "black-bow-cake": "black-bow-cake.jpg",
+  "blue-bento-cake": "blue-bento-cake.jpg",
   "chocolate-bark": "chocolate-bark.jpg",
+  "chocolate-buttercream-bento-cake": "chocolate-buttercream-bento-cake.jpg",
   "chocolate-buttercream-cake-slice": "chocolate-buttercream-cake-slice.jpg",
+  "chocolate-truffle-cake-600g": "chocolate-truffle-cake-600g.jpg",
   "classic-brownie": "classic-brownie.jpg",
   "classic-mini-cheesecake": "classic-mini-cheesecake.jpg",
   "classic-tiramisu": "classic-tiramisu.jpg",
