@@ -431,7 +431,7 @@ function kHome() {
 }
 const odd = (id, v) => { if (v == null) return false; const now = n(S.k, id), cap = { piece: IT[id].g === "packaging" ? 500 : 40, tub: 20, packet: 40, roll: 20 }[IT[id].u] || 40; return v > cap || (now > 0 && v > 3 * now && v - now >= 5 && IT[id].g !== "packaging"); };
 
-const fixLine = (ask) => `<button class="ln" data-a="go|fix"><span>${ask ? t("Only one item, a date, or packaging? Here", "सिर्फ़ एक item, तारीख या packaging? यहाँ") : t("Change one item: number or date", "एक item बदलें: number या तारीख")}</span><span>›</span></button>`;
+const fixLine = (ask) => `<button class="ln" data-a="go|fix"><span>${ask ? t("Only one item, a date, or packaging? Here", "सिर्फ़ एक item, तारीख या packaging? यहाँ") : t("Change one item, a date or packaging", "एक item, तारीख या packaging बदलें")}</span><span>›</span></button>`;
 
 // ---- what stands under a page instead of the menu
 const FOOT = {
